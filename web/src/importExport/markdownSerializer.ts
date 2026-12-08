@@ -1,5 +1,6 @@
 import type { Card, Deck, DeckTopic } from '../types'
 import type { DeckDocument, DeckDocumentCard } from './types'
+import { retainPopulatedTopics } from '@flashcard-genius/core'
 
 function buildDocumentCard(card: Card): DeckDocumentCard {
   return {
@@ -8,6 +9,7 @@ function buildDocumentCard(card: Card): DeckDocumentCard {
     difficulty: card.hasDifficultyColumn === false ? 0 : card.difficulty ?? 0,
     hasDifficultyColumn: card.hasDifficultyColumn,
     answerParts: card.answerParts,
+    answerColumnLabels: card.answerColumnLabels,
   }
 }
 
@@ -32,14 +34,14 @@ export function buildDeckDocument(
     .sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER))
   const deckTopics = topics.filter(topic => topic.deckId === deck.id)
   const knownTopicIds = new Set(deckTopics.map(topic => topic.id))
-  const documentTopics = deckTopics
+  const documentTopics = retainPopulatedTopics(deckTopics
     .map(topic => ({
       name: topic.name,
+      level: topic.level,
       cards: deckCards
         .filter(card => card.topicId === topic.id)
         .map(buildDocumentCard),
-    }))
-    .filter(topic => topic.cards.length > 0)
+    })))
   const unassignedCards = deckCards
     .filter(card => !card.topicId || !knownTopicIds.has(card.topicId))
     .map(buildDocumentCard)
@@ -58,13 +60,14 @@ export function serializeDeckMarkdown(document: DeckDocument): string {
   const escapeCell = (value: string) => value.replace(/\r?\n/g, '<br>').replace(/\|/g, '\\|').trim()
 
   for (const topic of document.topics) {
-    lines.push(`## ${topic.name.trim() || 'General'}`)
+    lines.push(`${'#'.repeat(topic.level ?? 2)} ${topic.name.trim() || 'General'}`)
     let previousSchema = ''
     for (const card of topic.cards) {
       // An edited answer may have replaced the original column contents.
       const parts = card.answerParts?.map(part => part.content).join('\n\n') === card.answer
         ? card.answerParts : undefined
-      const answerCount = Math.max(1, ...(parts ?? []).map(part => part.columnIndex + 1))
+      const labels = parts || !card.answerParts ? card.answerColumnLabels : undefined
+      const answerCount = Math.max(1, labels?.length ?? 0, ...(parts ?? []).map(part => part.columnIndex + 1))
       const answers = Array<string>(answerCount).fill('')
       if (parts) {
         for (const part of parts) answers[part.columnIndex] = part.content
@@ -72,12 +75,12 @@ export function serializeDeckMarkdown(document: DeckDocument): string {
         answers[0] = card.answer
       }
       const hasDifficulty = card.hasDifficultyColumn !== false
-      const schema = `${answerCount}:${hasDifficulty}`
+      const header = ['Question', ...answers.map((_, index) => labels?.[index] ?? (index === 0 ? 'Answer' : `Answer ${index + 1}`))]
+      if (hasDifficulty) header.push('⭐️')
+      const schema = JSON.stringify(header)
       if (schema !== previousSchema) {
         if (previousSchema) lines.push('')
-        const header = ['Question', ...answers.map((_, index) => index === 0 ? 'Answer' : `Answer ${index + 1}`)]
-        if (hasDifficulty) header.push('⭐️')
-        lines.push(`| ${header.join(' | ')} |`, `| ${header.map(() => ':---').join(' | ')} |`)
+        lines.push(`| ${header.map(escapeCell).join(' | ')} |`, `| ${header.map(() => ':---').join(' | ')} |`)
         previousSchema = schema
       }
       const difficulty = Number.isInteger(card.difficulty) && card.difficulty >= 0 && card.difficulty <= 5 ? card.difficulty : 0

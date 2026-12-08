@@ -15,6 +15,7 @@ import CardAnswer from "./CardAnswer"
 import CardQuestion from "./CardQuestion"
 import useFitAnswerText from "./useFitAnswerText"
 import useCardNavigation from "./useCardNavigation"
+import DeferredGridCard, { deferredGridThreshold } from "./DeferredGridCard"
 import CardFontSizeControl, { useCardFontSize } from "./CardFontSizeControl"
 import useCardColumns, { type CardColumns } from "./useCardColumns"
 import { hasMarkdownImages } from "../images/markdownImages"
@@ -24,6 +25,7 @@ import type { MarkdownRenderContext } from "../markdownRenderer"
 interface Props {
   cards: Card[]
   deck: Deck | null
+  scopeLabel?: string
   topics: DeckTopic[]
   cardOrder?: string[]
   selectedCardId: string | null
@@ -431,20 +433,6 @@ function CardItem({
               aria-label="Edit card back"
             />
           </>
-        ) : cardHasImage ? (
-          <div className="card-image-area">
-            <MarkdownContent
-              content={card.answer}
-              className="card-image-content"
-              markdownContext={markdownContext}
-              sourcePath={sourcePath}
-              style={{
-                fontSize: "var(--card-text-font-size)",
-                color: "#6B6560",
-                lineHeight: "1.45",
-              }}
-            />
-          </div>
         ) : (
           <CardAnswer
             card={card}
@@ -458,7 +446,7 @@ function CardItem({
         )}
       </div>
 
-      {showStars && !cardHasImage && (
+      {showStars && (!cardHasImage || card.hasDifficultyColumn === true) && (
         <DifficultyStars
           value={card.difficulty ?? 0}
           onChange={onDifficultyChange}
@@ -588,6 +576,7 @@ function CardItem({
 export default function Workspace({
   cards,
   deck,
+  scopeLabel,
   topics,
   cardOrder,
   selectedCardId,
@@ -645,7 +634,7 @@ export default function Workspace({
   const workspaceRef = useRef<HTMLElement>(null)
   const heightOptions = [160, 200, 240, 280, 320, 360]
   const hasImageCards = useMemo(
-    () => cards.some((card) => hasMarkdownImages(card.answer)),
+    () => cards.length > 0 && cards.every(card => card.hasDifficultyColumn !== true && hasMarkdownImages(card.answer)),
     [cards],
   )
   const handleStarsToolbarClick = () => {
@@ -828,7 +817,7 @@ export default function Workspace({
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [deck?.name, filtered.length, readOnly])
+  }, [deck?.name, scopeLabel, filtered.length, readOnly])
 
   useEffect(() => {
     if (!overflowMenuOpen) return
@@ -856,6 +845,8 @@ export default function Workspace({
     )
   }, [appliedOrderIds, cardOrder, filtered])
 
+  const displayIndex = useMemo(() => new Map(cardsInDisplayOrder.map((card, index) => [card.id, index])), [cardsInDisplayOrder])
+
   const cardGroups = useMemo(() => {
     if (!deck) {
       const unassignedCards = cardsInDisplayOrder.filter(
@@ -878,12 +869,19 @@ export default function Workspace({
     }
     const deckTopics = topics.filter((topic) => topic.deckId === deck.id)
     const knownTopicIds = new Set(deckTopics.map((topic) => topic.id))
+    const cardsByTopic = new Map<string, Card[]>()
+    for (const card of cardsInDisplayOrder) {
+      if (!card.topicId) continue
+      const group = cardsByTopic.get(card.topicId)
+      if (group) group.push(card)
+      else cardsByTopic.set(card.topicId, [card])
+    }
     const groups = deckTopics
       .map((topic) => ({
         id: topic.id,
         name: topic.name,
         topicId: topic.id,
-        cards: cardsInDisplayOrder.filter((card) => card.topicId === topic.id),
+        cards: cardsByTopic.get(topic.id) ?? [],
       }))
       .filter((group) => group.cards.length > 0)
     const unassignedCards = cardsInDisplayOrder.filter(
@@ -907,7 +905,7 @@ export default function Workspace({
     selectedCardId,
     onSelectCard,
     onRate: (card, value) => {
-      if (card.hasDifficultyColumn !== false && !hasMarkdownImages(card.answer) && (!immutable || allowDifficultyChanges)) {
+      if (card.hasDifficultyColumn !== false && (card.hasDifficultyColumn === true || !hasMarkdownImages(card.answer)) && (!immutable || allowDifficultyChanges)) {
         onDifficultyChange(card.id, value)
       }
     },
@@ -1118,7 +1116,7 @@ export default function Workspace({
                 textOverflow: "ellipsis",
               }}
             >
-              {deck ? deck.name : "All Decks"}
+              {scopeLabel ?? deck?.name ?? "All Decks"}
             </h1>
             {showToolbarCardCount && (
               <p
@@ -1753,7 +1751,7 @@ export default function Workspace({
       </div>
 
       {/* Card grid */}
-      <div
+      <div className="flashcard-card-grid-viewport"
         style={{
           flex: 1,
           overflowY: "auto",
@@ -1893,10 +1891,11 @@ export default function Workspace({
                       ? dropPreview.position
                       : null
                   return (
+                    <DeferredGridCard key={card.id} id={card.id} selected={selectedCardId === card.id}
+                      defer={readOnly && cards.length >= deferredGridThreshold} square={squareCards} height={scaledCardHeight}>
                     <CardItem
-                      key={card.id}
                       card={card}
-                      index={cardsInDisplayOrder.indexOf(card)}
+                      index={displayIndex.get(card.id) ?? index}
                       isSelected={!readOnly && selectedCardId === card.id}
                       isActive={selectedCardId === card.id}
                       onClick={() => onSelectCard(card.id)}
@@ -1953,6 +1952,7 @@ export default function Workspace({
                         resetCardDrag()
                       }}
                     />
+                    </DeferredGridCard>
                   )
                 })}
               </Fragment>

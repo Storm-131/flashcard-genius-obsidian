@@ -9,7 +9,7 @@ test('shows all nonempty answer columns in order with readable text and ordinary
   await page.goto('/')
   await page.getByRole('button', { name: 'Study', exact: true }).click()
   const card = page.locator('.flip-card[data-card-id="bird-long"]')
-  await card.click()
+  await card.click({ position: { x: 8, y: 8 } })
   await expect.poll(() => card.locator('.flip-card-inner').evaluate(node => getComputedStyle(node).transform)).toMatch(/^matrix3d\(-1,/)
   const back = card.locator('.flip-card-back')
   await expect(back.locator('img')).toHaveCount(0)

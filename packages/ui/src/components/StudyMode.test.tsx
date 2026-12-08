@@ -76,7 +76,7 @@ describe("StudyCard image question", () => {
     expect(container.querySelector(".markdown-paragraph-gap")).toBeNull()
     expect(container.querySelector('.flip-card-back img')).toBeNull()
     expect(container.querySelector('.flip-card-face:not(.flip-card-back) img')).toBeInTheDocument()
-    expect(container.querySelector('.flip-card-back .answer-column-divider')).toBeInTheDocument()
+    expect(container.querySelector('.flip-card-back .answer-column-divider')).toBeNull()
     expect(Array.from(container.querySelectorAll('.flip-card-back .card-answer-part')).map(part => part.getAttribute('data-column-index'))).toEqual(['0', '1', '2'])
 
   })
@@ -88,7 +88,7 @@ describe("StudyCard image question", () => {
       await screen.findAllByRole("img", { name: "Gradienten-Schema" }),
     ).toHaveLength(1)
     expect(screen.getByText("Image question")).toBeInTheDocument()
-    expect(screen.getByText("Click or Space to reveal")).toBeInTheDocument()
+    expect(screen.queryByText("Click or Space to reveal")).not.toBeInTheDocument()
     expect(screen.getByText("Was zeigt das Schema?")).toBeInTheDocument()
     expect(
       screen.queryByText("Die Gradientenrichtung."),
@@ -133,10 +133,8 @@ describe("StudyCard image question", () => {
     ).toHaveLength(1)
     expect(document.querySelector(".image-question-preview")).toBeNull()
     expect(
-      screen.getByText("Die Gradientenrichtung.").closest(".markdown-content"),
-    ).toHaveStyle({
-      fontSize: "var(--card-text-font-size)",
-    })
+      screen.getByText("Die Gradientenrichtung.").closest(".card-answer-part"),
+    ).toBeInTheDocument()
     expect(document.querySelector(".image-question-answer")).toBeNull()
   })
 })

@@ -92,7 +92,7 @@ test('fits text questions in width and height and derives text and image answer 
       const parts = image.locator('.card-answer-part')
       const imageFonts = await parts.evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize)))
       for (let index = 1; index < imageFonts.length; index++) {
-        expect(imageFonts[index]).toBeCloseTo(imageFonts[index - 1] * 0.85, 2)
+        expect(imageFonts[index]).toBeCloseTo(imageFonts[0] * 0.85, 2)
       }
       await expect(image.locator('.library-additional-answers')).toHaveCount(0)
     }

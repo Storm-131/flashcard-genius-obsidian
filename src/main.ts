@@ -4,18 +4,31 @@ import './plugin.css'
 import { FlashcardGeniusView, FLASHCARD_GENIUS_VIEW_TYPE } from './FlashcardGeniusView'
 import { DEFAULT_SETTINGS, FlashcardGeniusSettingTab, type FlashcardGeniusSettings } from './settings'
 import type { VaultSelection } from './vaultLoader'
+import { registerDifficultyVisibility } from './difficultyVisibility'
+import { registerSourceRowHighlight } from './sourceRowHighlight'
 
 export default class FlashcardGeniusPlugin extends Plugin {
   settings: FlashcardGeniusSettings = DEFAULT_SETTINGS
+  private refreshDifficultyVisibility?: () => void
 
   async onload(): Promise<void> {
     await this.loadSettings()
+    this.refreshDifficultyVisibility = registerDifficultyVisibility(this, () => this.settings)
+    const highlightSourceRow = registerSourceRowHighlight(this)
 
     this.registerView(
       FLASHCARD_GENIUS_VIEW_TYPE,
-      (leaf: WorkspaceLeaf) => new FlashcardGeniusView(leaf, this.app),
+      (leaf: WorkspaceLeaf) => new FlashcardGeniusView(leaf, this.app, () => this.settings, highlightSourceRow),
     )
     this.addSettingTab(new FlashcardGeniusSettingTab(this.app, this))
+    this.addCommand({
+      id: 'toggle-difficulty-column',
+      name: 'Toggle difficulty column visibility',
+      callback: () => {
+        const hide = !(this.settings.hideReadingDifficulty && this.settings.hideLivePreviewDifficulty)
+        void this.updateSettings({ hideReadingDifficulty: hide, hideLivePreviewDifficulty: hide })
+      },
+    })
 
     this.registerEvent(this.app.workspace.on('file-menu', (menu: Menu, file: TAbstractFile) => {
       const selection = this.selectionFromFile(file)
@@ -47,12 +60,21 @@ export default class FlashcardGeniusPlugin extends Plugin {
 
   async updateSettings(settings: Partial<FlashcardGeniusSettings>): Promise<void> {
     this.settings = { ...this.settings, ...settings }
+    if (settings.hideReadingDifficulty !== undefined || settings.hideLivePreviewDifficulty !== undefined) this.refreshDifficultyVisibility?.()
     await this.saveData(this.settings)
+    if (settings.onlyRatedTables !== undefined || settings.showAnswerColumnLabels !== undefined || settings.showDemoDeck !== undefined) {
+      for (const leaf of this.app.workspace.getLeavesOfType(FLASHCARD_GENIUS_VIEW_TYPE)) {
+        if (leaf.view instanceof FlashcardGeniusView) await leaf.view.refreshSettings(settings.onlyRatedTables !== undefined)
+      }
+    }
   }
 
   private async loadSettings(): Promise<void> {
     const savedSettings = await this.loadData() as Partial<FlashcardGeniusSettings> | null
-    this.settings = { ...DEFAULT_SETTINGS, ...savedSettings }
+    this.settings = {
+      ...DEFAULT_SETTINGS,
+      ...Object.fromEntries(Object.entries(savedSettings ?? {}).filter(([key]) => Object.hasOwnProperty.call(DEFAULT_SETTINGS, key))),
+    }
   }
 
   private selectionFromFile(file: TAbstractFile): VaultSelection | null {

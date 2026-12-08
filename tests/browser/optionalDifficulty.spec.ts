@@ -25,7 +25,7 @@ for (const width of [1440, 420]) {
       const hintTrigger = page.locator('[aria-label="Stars unavailable"]')
       await hintTrigger.hover()
       const hint = page.getByRole('tooltip')
-      await expect(hint).toHaveText('These decks have no rating column. Name the last column ⭐, *, or Difficulty.')
+      await expect(hint).toHaveText('These decks have no rating column. Name the last column ⭐ or *.')
       const bounds = await hint.boundingBox()
       expect(bounds).not.toBeNull()
       expect(bounds!.x).toBeGreaterThanOrEqual(0)

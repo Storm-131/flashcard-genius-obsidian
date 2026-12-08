@@ -59,7 +59,7 @@ The plugin opens as a normal Obsidian tab. You can also install the same three f
 
 ## 🗂️ Loading decks and images
 
-Flashcard Genius adds **Open in Flashcard Genius** to the Obsidian file-menu.
+Open the Flashcard Genius ribbon tab and drag one or several Markdown files from Obsidian’s File Explorer into the view. Drops add eligible decks to the Finder. Flashcard Genius also adds **Open in Flashcard Genius** to the Obsidian file menu.
 
 - Right-click one Markdown file to load one deck.
 - Right-click a folder to load all valid Markdown decks below it.
@@ -68,27 +68,29 @@ Flashcard Genius adds **Open in Flashcard Genius** to the Obsidian file-menu.
 
 For an image quiz, use the image filename as the card name, the filename becomes the question shown on the answer side. Keep the image-quiz folder free of Markdown files and unrelated assets; folders containing Markdown are treated as Markdown-deck folders instead. Folder names determine the generated deck grouping.
 
-You can also use the command palette command **Open current note in Flashcard Genius** or configure a default folder in the plugin settings.
+You can also use the command palette command **Open current note in Flashcard Genius** or configure a default folder in the plugin settings. Recursive imports show the populated Vault folder tree, with counts for each folder and its descendants. Select a folder name to browse or study its cards, or use its chevron to expand the tree. Overlapping imports identify files by their full Vault paths.
+
+An empty view defaults to **Getting started – Demo deck**, an offline sample with 12 English cards. Loading your own cards replaces the demo. Demo ratings stay in memory and its Stats view is separate from Vault decks. Turn off **Show demo deck when empty** in plugin settings to start with just the drop area.
 
 - - -
 
 ## 📝 Markdown deck format
 
-Each deck needs an H1 title, optional H2 topic headings, and one or more tables. The first column always contains the question. A difficulty column is optional and is recognised only when the **last column's header** is `⭐`, `★`, `*`, `Sterne`, `Stars`, `Schwierigkeit`, `Difficulty`, or the existing `Rating` name. Matching ignores case, surrounding whitespace, and emoji presentation variants such as `⭐️`. All other column names are arbitrary. Numbers in answer cells never identify a difficulty column.
+Each deck needs an H1 title and one or more tables. Optional H2–H6 headings form a chapter tree in the Finder. Tables belong to the closest preceding chapter. The Finder shows chapters that contain cards or have descendants with cards, in document order. Cards appear as compact single-line labels with inline math, emphasis and code. The first column always contains the question. A difficulty column is optional and is recognised only when the **last column's header** is `⭐` or `*`. Matching ignores surrounding whitespace and emoji presentation variants such as `⭐️`. All other column names are arbitrary. Numbers in answer cells never identify a difficulty column.
 
-With a recognised final difficulty column, the columns between question and difficulty form the answer. Ratings from `1` to `5` work as before; empty or invalid ratings default to `0`. Without that header, **every column after the first contributes to the answer**, including the last one. Such cards have disabled rating controls and are treated as unrated (`0`) for sorting, statistics, and filtering. Star actions never change their Markdown or add a column. Import and export preserve whether a card has a difficulty column. Both formats can appear in the same deck, including under the same topic heading.
+With a recognised final difficulty column, the columns between question and difficulty form the answer. Ratings from `1` to `5` work as before; empty or invalid ratings default to `0`. Without that header, **every column after the first contributes to the answer**, including the last one. Such cards have disabled rating controls and are treated as unrated (`0`) for sorting, statistics, and filtering. Star actions never change their Markdown or add a column. Import and export preserve whether a card has a difficulty column. Both formats can appear in the same deck, including under the same topic heading. Set **Table recognition** to **Only tables with a difficulty column** to keep ordinary knowledge tables out of Study and Library. **All compatible tables** is the default. Older labels such as `Stars`, `Rating` and `Difficulty` are ordinary answer headers. To use one of those columns for ratings, rename it to `⭐` or `*` in the note.
 
 Answer columns retain their order and are combined with blank lines; empty answer cells are skipped. Questions can contain Markdown images or Obsidian wiki images such as `![[bird.webp]]`. **Card size → Font size** adjusts the text on cards, including text and image cards.
 
-In Library and Study, each non-empty answer column is shown in its original order. A stronger theme-coloured divider follows the first answer, and thinner dividers separate later answers. Paragraphs, line breaks, italics and formulas inside a column do not create extra dividers. On image cards, each answer after the first uses 85% of the preceding answer's displayed font size. On text cards, answers use 85% of the fitted question font size, with additional space around the dividers. The question on the back of a Study card is white. The font-size control and automatic fitting continue to apply.
+In Library and Study, each non-empty answer column is shown in its original order. Compact spacing separates answer columns. Paragraphs, images and formatting within a column are preserved. A single rule separates the prompt and answer when both appear together. On image prompts, subsequent answer sections all use 85% of the first section’s displayed font size. On text prompts, all answer sections use 85% of the fitted question font size.
 
-Images stay on the front in Study and are not repeated on the back. Front images fill the available space as far as their aspect ratio permits, including upscaling small images, without cropping or distortion.
+A question consisting solely of an image fills its frame as far as its aspect ratio permits. Its revealed Study face shows the answer without repeating the image. When an image is the answer, it appears on the revealed face.
 
 Only Library image-card answers use a two-stage layout. The first non-empty answer column fills the remaining initial viewport; all later columns start completely below its visible edge. Selecting the card enables scrolling through the same single content viewport to reach them. Selection changes, resizing/resetting the card and reopening the view start at the top. A single answer column does not create an artificial extra scroll area. Study keeps its usual reveal and scrolling behavior. The **Edit** toolbar button is available in both Library and Study and opens the source Markdown beside the plugin view.
 
 Text questions wrap between words and shrink to fit the available width and height in Library and Study. Automatic fitting stops at 10 px (or a smaller size explicitly chosen with the font control). Extremely long questions or unbreakable words can exceed this readable limit: an explicit **Read full question** button opens the complete Markdown question in a dialog, instead of silently hiding the rest or adding question-side scrolling. Essay-like image answers retain natural scrolling rather than shrinking whole paragraphs to an unreadable size.
 
-For example, `| ![[Blauer-Drache.webp]] | Blauer Drache | *Glaucus atlanticus* | Meeresschnecke | 3 |` under the headers `Frage`, `Deutsch`, `Latein`, `Zusatzinfo`, `Sterne` displays “Blauer Drache”, a divider, then “Glaucus atlanticus”, a thinner divider, and “Meeresschnecke”. The star value remains separate from the answer. Source Markdown and stored column data are unchanged.
+For example, `| ![[Blauer-Drache.webp]] | Blauer Drache | *Glaucus atlanticus* | Meeresschnecke | 3 |` under the headers `Frage`, `Deutsch`, `Latein`, `Zusatzinfo`, `⭐` displays “Blauer Drache”, “Glaucus atlanticus”, and “Meeresschnecke” as separate answer sections. The star value remains separate from the answer. Source Markdown and stored column data are unchanged.
 
 ```markdown
 # Neural Networks 💡
@@ -101,6 +103,8 @@ For example, `| ![[Blauer-Drache.webp]] | Blauer Drache | *Glaucus atlanticus* |
 | What does `Q(s, a)` represent? | The expected value of taking action `a` in state `s`. | 0 |
 
 ## Advanced topics
+
+### Reinforcement learning
 
 | Question | Answer | ⭐ |
 | --- | --- | --- |
@@ -122,6 +126,15 @@ In the tables without ratings, “Additional information” and the numeric `5` 
 
 Use normal Markdown in the cells: paragraphs, lists, emphasis, links, images, and mathematical notation rendered by Obsidian's Markdown renderer. Escape a literal pipe inside a cell as `\|`. Use `<br>` when you need a deliberate line break inside one table cell.
 
+### Plugin appearance settings
+
+- **Hide difficulty column in Reading view** hides rating headers and cells in rendered notes.
+- **Hide difficulty column in Live Preview** hides rating headers and cells on native table widgets. Focusing a table temporarily shows all columns so Obsidian’s cell editor and keyboard navigation can work. Source Mode displays the raw table. Live Preview depends on the native widget markup and applies to tables Obsidian renders as widgets.
+- **Show answer column labels** shows the original headers above their corresponding non-empty sections, including when those sections become a Reverse prompt.
+
+All three settings default to off. The **Toggle difficulty column visibility** command controls both note views together. If either view is showing ratings, the command hides them in both views. The next invocation shows them in both.
+
+
 - - -
 
 ## 🧭 The three main views
@@ -132,15 +145,17 @@ Library is the source-aware overview of your loaded files. It renders every card
 
 Click a Library card or a question in the left Finder to select it. A Study-card click selects and flips that card; repeated clicks flip it back and forth. The single selected card and Finder entry share a subtle highlight in the current theme. Selection stays synchronised between Finder, Library and Study. Arrow navigation and Finder selection preserve revealed answers independently. Image zoom and rating buttons never flip the card.
 
-**Edit** is available in both Library and Study. It opens the selected card's original Markdown note beside the plugin, reusing a neighbouring Markdown pane when possible. The plugin stays visible. Without a selected card, Edit uses the current deck's source when it is unambiguous; if several files are possible, select a card first. Vault changes reload automatically.
+**Edit** is available in both Library and Study. It opens the selected card's original Markdown note beside the plugin, reusing a neighbouring Markdown pane when possible. The plugin stays visible. Edit scrolls to the verified row and highlights it across the table. If the row changed or matching rows are ambiguous, Edit moves to the identifiable table or enclosing chapter without a row highlight. Without a selected card, Edit uses the current deck's source when it is unambiguous; if several files are possible, select a card first. Vault changes reload automatically.
 
-For Markdown cards with a recognised final difficulty header, difficulty stars are written back to the matching final difficulty cell, which must exist. For decks without a difficulty column, the **Stars** toolbar button is greyed out and disabled. Hover over it or focus it with the keyboard for a short hint: name the last column `⭐`, `*`, or `Difficulty`. In mixed decks the button remains available, and cards without a difficulty column keep disabled rating controls.
+For Markdown cards with a recognised final difficulty header, difficulty stars are written back to the matching final difficulty cell, which must exist. For decks without a difficulty column, the **Stars** toolbar button is greyed out and disabled. Hover over it or focus it with the keyboard for a short hint: name the last column `⭐` or `*`. In mixed decks the button remains available, and cards without a difficulty column keep disabled rating controls.
 
 Image-deck cards do not support editing or stars in the plugin controls because they are generated directly from image files.
 
 ### Study mode
 
-Study mode presents the front/question first. Click a card to select and flip it. Click the same card again, or press **Space**, to flip it back. Reduced-motion preferences disable the flip animation. Use **Reset** to return revealed cards to their fronts and restore the default order, and the **Library** button in the top bar to return to Library.
+Study mode presents the front/question first. Click a card to select and flip it. Click the same card again, or press **Space**, to flip it back. Reduced-motion preferences disable the flip animation. Use **Reset** to return revealed cards to their fronts and restore the default order, and the **Library** button in the top bar to return to Library. Select a chapter name in the Finder to study all cards in that chapter and its descendants. Use the chevron to expand the chapter independently of the selection.
+
+**Flip Cards** switches the Study prompt to all populated answer columns in their original order, and reveals the original question. Switching direction clears reveals and restores hidden cards while keeping the current order. **Hide Revealed** removes the currently revealed cards from the grid on demand. Newly revealed cards stay visible until the next click. **Reset** restores all cards. The Study footer keeps keyboard shortcuts visible while the grid scrolls. Narrow panes put the commands in **Open study controls** when needed.
 
 The **Card size** control lets you choose the number of cards per row and card height. Your cards-per-row choice stays in effect when switching between Library and Study while the plugin view is open. The layout adapts to the available width; on a very narrow screen it uses one column.
 
@@ -150,7 +165,7 @@ With a card selected, **Left/Right** select the previous/next displayed card. **
 
 ### Stats mode
 
-Stats shows how many cards each deck contains at every difficulty level. Select a deck or difficulty slice to filter the card list, read the matching questions and answers, and start a study session with the filtered set.
+Stats shows how many cards each deck contains at every difficulty level. Select a deck or difficulty slice to filter the card list, read the matching questions and answers, and start a study session with the filtered set. Click a card row or press Enter on it to open the corresponding card in Library and expand its Finder path.
 
 - - -
 
@@ -195,10 +210,13 @@ Available checks and preview:
 npm test
 npm run typecheck
 npm run typecheck:web
+git diff --check
 npx playwright install chromium
 npm run release:verify
 npm run dev:preview
 ```
+
+The repository has no separate lint runner. The type checks and Git whitespace check are available without adding tooling.
 
 The repository currently uses version **1.1.0** in the manifest and workspace packages. For a future patch, `npm run release:prepare -- patch` updates the manifest, compatibility history, workspace versions and lockfile locally without Git operations.
 

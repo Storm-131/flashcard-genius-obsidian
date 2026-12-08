@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import MarkdownImage from './MarkdownImage'
 import { extractMarkdownImages, stripMarkdownImages } from '../images/markdownImages'
 import ImageOverlay from './ImageOverlay'
@@ -27,7 +27,7 @@ function renderInlineMath(part: string, index: number, renderMath: FallbackMathR
   return <span key={index} className="inline-math">{renderMath(expression)}</span>
 }
 
-function renderInline(text: string, allowImages: boolean, renderMath: FallbackMathRenderer | null): ReactNode[] {
+function renderInline(text: string, allowImages: boolean, renderMath: FallbackMathRenderer | null, allowLinks = true): ReactNode[] {
   return text.split(inlinePattern).filter(Boolean).map((part, index) => {
     const math = renderInlineMath(part, index, renderMath)
     if (math) return math
@@ -36,11 +36,9 @@ function renderInline(text: string, allowImages: boolean, renderMath: FallbackMa
       if (!image || !allowImages) return part
       return <MarkdownImage key={index} alt={image.alt} path={image.path} />
     }
-    if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{renderInline(part.slice(2, -2), allowImages, renderMath)}</strong>
-    if (part.startsWith('__') && part.endsWith('__')) return <strong key={index}>{renderInline(part.slice(2, -2), allowImages, renderMath)}</strong>
-    if (part.startsWith('++') && part.endsWith('++')) return <u key={index}>{renderInline(part.slice(2, -2), allowImages, renderMath)}</u>
-    if (part.startsWith('*') && part.endsWith('*')) return <em key={index}>{renderInline(part.slice(1, -1), allowImages, renderMath)}</em>
-    if (part.startsWith('_') && part.endsWith('_')) return <em key={index}>{renderInline(part.slice(1, -1), allowImages, renderMath)}</em>
+    if (part.length > 4 && ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__')))) return <strong key={index}>{renderInline(part.slice(2, -2), allowImages, renderMath, allowLinks)}</strong>
+    if (part.length > 4 && part.startsWith('++') && part.endsWith('++')) return <u key={index}>{renderInline(part.slice(2, -2), allowImages, renderMath, allowLinks)}</u>
+    if (part.length > 2 && ((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_')))) return <em key={index}>{renderInline(part.slice(1, -1), allowImages, renderMath, allowLinks)}</em>
     if (part.startsWith('`') && part.endsWith('`')) {
       return <code key={index} style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.9em' }}>{part.slice(1, -1)}</code>
     }
@@ -49,16 +47,24 @@ function renderInline(text: string, allowImages: boolean, renderMath: FallbackMa
       if (match) {
         const [, label, href] = match
         const safeHref = /^(https?:|mailto:|\/)/i.test(href) ? href : undefined
-        return safeHref ? (
+        return safeHref && allowLinks ? (
           <a key={index} href={safeHref} target="_blank" rel="noreferrer" onClick={event => event.stopPropagation()}>
             {renderInline(label, allowImages, renderMath)}
           </a>
-        ) : label
+        ) : <span key={index}>{renderInline(label, allowImages, renderMath, false)}</span>
       }
     }
     return part
   })
 }
+
+export const InlineMarkdown = memo(function InlineMarkdown({ content, renderMath }: {
+  content: string
+  renderMath?: FallbackMathRenderer
+}) {
+  const fallbackMath = useContext(FallbackMathContext)
+  return <>{renderInline(content, false, renderMath ?? fallbackMath, false)}</>
+})
 
 function renderFallback(content: string, allowImages: boolean, renderMath: FallbackMathRenderer | null) {
   const lines = content.split('\n')

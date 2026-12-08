@@ -6,19 +6,23 @@ import StudyMode from './components/StudyMode'
 import TopBar from './components/TopBar'
 import Workspace from './components/Workspace'
 import useCardColumns from './components/useCardColumns'
-import type { MarkdownRenderContext } from './markdownRenderer'
+import type { FallbackMathRenderer, MarkdownRenderContext } from './markdownRenderer'
 import { resolveMarkdownSource } from './sourceSelection'
+import { topicAncestors } from './topicHierarchy'
+import { AnswerColumnLabels } from './components/CardAnswer'
 
 interface Props extends MaterializedDecks {
   initialDeckId?: string | null
   onPersistDifficulty?: (card: Card, difficulty: number) => Promise<void>
-  onOpenMarkdownSource?: (filePath: string) => void
+  onOpenMarkdownSource?: (filePath: string, cardId?: string) => void
   cardSourceKeys?: Record<string, string>
   cardSourcePaths?: Record<string, string>
   markdownContext?: MarkdownRenderContext
   onClearDecksFromView?: () => void
   onImageDeckActionBlocked?: (action: 'edit' | 'stars') => void
   sidebarCollapseBreakpoint?: number
+  renderInlineMath?: FallbackMathRenderer
+  showAnswerColumnLabels?: boolean
 }
 
 const noop = () => undefined
@@ -38,11 +42,14 @@ export default function ReadonlyFlashcardApp({
   onClearDecksFromView,
   onImageDeckActionBlocked,
   sidebarCollapseBreakpoint = 1024,
+  renderInlineMath,
+  showAnswerColumnLabels = false,
 }: Props) {
   const [cardList, setCardList] = useState(cards)
   const [mode, setMode] = useState<AppMode>('edit')
   const [cardColumns, setCardColumns] = useCardColumns()
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(initialDeckId ?? decks[0]?.id ?? null)
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null)
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const selectedDeckSourceKeyRef = useRef(decks.find(deck => deck.id === (initialDeckId ?? decks[0]?.id))?.sourceFileName ?? null)
   const selectedCardSourceKeyRef = useRef<string | null>(null)
@@ -99,20 +106,51 @@ export default function ReadonlyFlashcardApp({
     const nextDeck = nextSelectedCard
       ? decks.find(deck => deck.id === nextSelectedCard.deckId)
       : sourceDeck
-    if (nextDeck) {
+    if (selectedFolderId && categories.some(category => category.id === selectedFolderId)) {
+      setSelectedDeckId(null)
+    } else if (nextDeck) {
       setSelectedDeckId(nextDeck.id)
       selectedDeckSourceKeyRef.current = nextDeck.sourceFileName ?? null
-    } else if (!selectedDeckId || !decks.some(deck => deck.id === selectedDeckId)) {
+    } else if ((selectedDeckId !== null && !decks.some(deck => deck.id === selectedDeckId)) ||
+      (!selectedDeckId && !selectedFolderId && !cardList.length)) {
       setSelectedDeckId(decks[0]?.id ?? null)
     }
     setSelectedCardId(nextSelectedCard?.id ?? null)
     if (nextSelectedCard) selectedCardSourceKeyRef.current = cardSourceKeys?.[nextSelectedCard.id] ?? selectedSourceKey
   }, [cardSourceKeys, cards, decks])
 
+  useEffect(() => {
+    setSelectedFolderId(current => current && !categories.some(category => category.id === current) ? null : current)
+  }, [categories])
+
+  useEffect(() => {
+    setSelectedStudyTopicId(current => current && !topics.some(topic => topic.id === current) ? undefined : current)
+  }, [topics])
+
+  const folder = categories.find(category => category.id === selectedFolderId)
+  const folderDeckIds = useMemo(() => {
+    if (!folder) return null
+    const children = new Map<string, string[]>()
+    for (const { id, parentId } of categories) {
+      if (!parentId) continue
+      const group = children.get(parentId)
+      if (group) group.push(id)
+      else children.set(parentId, [id])
+    }
+    const ids = new Set([folder.id])
+    for (const id of ids) {
+      for (const child of children.get(id) ?? []) ids.add(child)
+    }
+    return new Set(decks.filter(deck => deck.categoryId && ids.has(deck.categoryId)).map(deck => deck.id))
+  }, [folder, categories, decks])
+
   const visibleCards = useMemo(() => {
     let filtered = selectedDeckId ? cardList.filter(card => card.deckId === selectedDeckId) : cardList
+    if (folderDeckIds) filtered = filtered.filter(card => folderDeckIds.has(card.deckId))
     if (mode === 'study' && selectedStudyTopicId !== undefined) {
-      filtered = filtered.filter(card => selectedStudyTopicId ? card.topicId === selectedStudyTopicId : !card.topicId)
+      const topicIds = new Set(topics.filter(topic => topic.id === selectedStudyTopicId ||
+        (selectedStudyTopicId && topicAncestors(topic.id, topics).includes(selectedStudyTopicId))).map(topic => topic.id))
+      filtered = filtered.filter(card => selectedStudyTopicId ? card.topicId && topicIds.has(card.topicId) : !card.topicId)
     }
     if (searchQuery) {
       const query = searchQuery.toLocaleLowerCase()
@@ -120,7 +158,7 @@ export default function ReadonlyFlashcardApp({
         card.question.toLocaleLowerCase().includes(query) || card.answer.toLocaleLowerCase().includes(query))
     }
     return filtered
-  }, [cardList, mode, searchQuery, selectedDeckId, selectedStudyTopicId])
+  }, [cardList, mode, searchQuery, selectedDeckId, selectedStudyTopicId, topics, folderDeckIds])
 
   const studyCards = useMemo(() => {
     if (!studyCardIds) return visibleCards
@@ -129,13 +167,19 @@ export default function ReadonlyFlashcardApp({
   }, [cardList, studyCardIds, visibleCards])
 
   const selectedDeck = decks.find(deck => deck.id === selectedDeckId) ?? null
-  const editSourcePath = resolveMarkdownSource(cardList, selectedCardId, selectedDeck, cardSourcePaths)
-  const cardCounts = useMemo(
-    () => Object.fromEntries(decks.map(deck => [deck.id, cardList.filter(card => card.deckId === deck.id).length])),
-    [cardList, decks],
-  )
+  const editSourcePath = resolveMarkdownSource(folderDeckIds ? visibleCards : cardList, selectedCardId, selectedDeck, cardSourcePaths)
+  const openSource = editSourcePath && onOpenMarkdownSource ? () => {
+    if (selectedCardId) onOpenMarkdownSource(editSourcePath, selectedCardId)
+    else onOpenMarkdownSource(editSourcePath)
+  } : undefined
+  const cardCounts = useMemo(() => {
+    const counts: Record<string, number> = Object.create(null)
+    for (const card of cardList) counts[card.deckId] = (counts[card.deckId] ?? 0) + 1
+    return counts
+  }, [cardList])
 
   const handleSelectDeck = (deckId: string | null) => {
+    setSelectedFolderId(null)
     setSelectedDeckId(deckId)
     selectedDeckSourceKeyRef.current = decks.find(deck => deck.id === deckId)?.sourceFileName ?? null
     selectedCardSourceKeyRef.current = null
@@ -144,7 +188,12 @@ export default function ReadonlyFlashcardApp({
     setStudyCardIds(null)
   }
 
-  const handleSelectCard = (cardId: string) => {
+  const handleSelectCard = (cardId: string | null) => {
+    if (cardId === null) {
+      selectedCardSourceKeyRef.current = null
+      setSelectedCardId(null)
+      return
+    }
     const card = cardList.find(item => item.id === cardId)
     if (!card) return
     selectedCardSourceKeyRef.current = cardSourceKeys?.[card.id] ?? null
@@ -155,7 +204,8 @@ export default function ReadonlyFlashcardApp({
     const card = cardList.find(item => item.id === cardId)
     if (!card) return
     const activeCards = mode === 'study' ? studyCards : visibleCards
-    if (!activeCards.some(item => item.id === cardId)) {
+    if (mode === 'stats' || !activeCards.some(item => item.id === cardId)) {
+      setSelectedFolderId(null)
       setSelectedDeckId(card.deckId)
       selectedDeckSourceKeyRef.current = decks.find(deck => deck.id === card.deckId)?.sourceFileName ?? null
       setSelectedStudyTopicId(undefined)
@@ -163,7 +213,10 @@ export default function ReadonlyFlashcardApp({
       setSearchQuery('')
     }
     handleSelectCard(cardId)
-    if (mode === 'stats') setMode('edit')
+    if (mode === 'stats') {
+      setSidebarOpen(true)
+      setMode('edit')
+    }
   }
 
   useEffect(() => {
@@ -195,6 +248,7 @@ export default function ReadonlyFlashcardApp({
   }
 
   return (
+    <AnswerColumnLabels.Provider value={showAnswerColumnLabels}>
     <div
       ref={rootRef}
       className={`flashcard-genius-root ${darkMode ? 'theme-dark ' : ''}theme-${colorScheme}`}
@@ -229,9 +283,12 @@ export default function ReadonlyFlashcardApp({
           cardCounts={cardCounts}
           mode={mode}
           selectedDeckId={selectedDeckId}
+          selectedFolderId={selectedFolderId}
+          onSelectFolder={id => { handleSelectDeck(null); setSelectedFolderId(id) }}
+          renderInlineMath={renderInlineMath}
           selectedStudyTopicId={selectedStudyTopicId}
           onSelectDeck={handleSelectDeck}
-          onSelectTopic={(deckId, topicId) => { setSelectedDeckId(deckId); setSelectedStudyTopicId(topicId); setStudyCardIds(null) }}
+          onSelectTopic={(deckId, topicId) => { handleSelectDeck(deckId); setSelectedStudyTopicId(topicId) }}
           selectedCardId={selectedCardId}
           onSelectCard={handleFinderSelectCard}
           onCreateTopic={noop}
@@ -255,6 +312,7 @@ export default function ReadonlyFlashcardApp({
             decks={decks}
             markdownContext={markdownContext}
             cardSourcePaths={cardSourcePaths}
+            onSelectCard={handleFinderSelectCard}
             onStudyCards={selectedCards => { setStudyCardIds(selectedCards.map(card => card.id)); setMode('study') }}
           />
         ) : mode === 'study' ? (
@@ -265,11 +323,12 @@ export default function ReadonlyFlashcardApp({
             selectedCardId={selectedCardId}
             onSelectCard={handleSelectCard}
             deck={selectedDeck}
+            scopeLabel={folder?.name}
             decks={decks}
             topics={topics}
             cardOrderByDeck={cardOrderByDeck}
             onExit={() => { setStudyCardIds(null); setMode('edit') }}
-            onEditSource={editSourcePath && onOpenMarkdownSource ? () => onOpenMarkdownSource(editSourcePath) : undefined}
+            onEditSource={openSource}
             onDifficultyChange={(cardId, difficulty) => { void handleDifficultyChange(cardId, difficulty) }}
             markdownContext={markdownContext}
             cardSourcePaths={cardSourcePaths}
@@ -286,11 +345,12 @@ export default function ReadonlyFlashcardApp({
             cardColumns={cardColumns}
             onCardColumnsChange={setCardColumns}
             deck={selectedDeck}
+            scopeLabel={folder?.name}
             topics={topics}
             cardOrder={selectedDeckId ? cardOrderByDeck[selectedDeckId] : undefined}
             selectedCardId={selectedCardId}
             onSelectCard={handleSelectCard}
-            onEditSource={editSourcePath && onOpenMarkdownSource ? () => onOpenMarkdownSource(editSourcePath) : undefined}
+            onEditSource={openSource}
             markdownContext={markdownContext}
             cardSourcePaths={cardSourcePaths}
             onAddCard={noop}
@@ -311,5 +371,6 @@ export default function ReadonlyFlashcardApp({
         )}
       </div>
     </div>
+    </AnswerColumnLabels.Provider>
   )
 }

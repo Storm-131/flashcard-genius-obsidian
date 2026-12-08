@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { App, Setting, SettingGroup, SettingDefinitionRender } from 'obsidian'
 import type FlashcardGeniusPlugin from './main'
 
-const host = vi.hoisted(() => ({ modern: true, changes: [] as Array<(value: string) => Promise<void>> }))
+const host = vi.hoisted(() => ({
+  modern: true,
+  changes: [] as Array<(value: string) => Promise<void>>,
+  toggles: [] as Array<{ initial: boolean; change: (value: boolean) => Promise<void> }>,
+}))
 vi.mock('obsidian', () => {
   class SettingMock {
     setName() { return this }
@@ -14,6 +18,14 @@ vi.mock('obsidian', () => {
         onChange(change: (value: string) => Promise<void>) { host.changes.push(change); return this },
       }
       callback(dropdown)
+      return this
+    }
+    addToggle(callback: (toggle: unknown) => void) {
+      let initial = false
+      callback({
+        setValue(value: boolean) { initial = value; return this },
+        onChange(change: (value: boolean) => Promise<void>) { host.toggles.push({ initial, change }); return this },
+      })
       return this
     }
     addButton(callback: (button: unknown) => void) {
@@ -39,7 +51,7 @@ vi.mock('obsidian', () => {
     },
   }
 })
-import { FlashcardGeniusSettingTab } from './settings'
+import { DEFAULT_SETTINGS, FlashcardGeniusSettingTab } from './settings'
 
 describe('settings host compatibility', () => {
   it.each([false, true])('preserves persistence and refresh on a modern host: %s', async modern => {
@@ -53,7 +65,8 @@ describe('settings host compatibility', () => {
     )
     const definitions = tab.getSettingDefinitions() as SettingDefinitionRender[]
     expect(definitions.map(definition => definition.name)).toEqual([
-      'Default flashcard folder', 'Clear default flashcard folder',
+      'Default flashcard folder', 'Clear default flashcard folder', 'Table recognition',
+      'Hide difficulty column in Reading view', 'Hide difficulty column in Live Preview', 'Show answer column labels', 'Show demo deck when empty',
     ])
     // Modern hosts render searchable definitions; old hosts call display().
     if (modern) {
@@ -65,5 +78,20 @@ describe('settings host compatibility', () => {
     expect(updateSettings).toHaveBeenCalledWith({ defaultFlashcardFolder: 'Biology' })
     expect(tab.update).toHaveBeenCalledTimes(modern ? 1 : 0)
     if (!modern) expect(tab.containerEl.empty).toHaveBeenCalledTimes(2)
+  })
+
+  it('saves each appearance preference independently and uses the documented defaults', async () => {
+    host.toggles = []
+    const updateSettings = vi.fn()
+    const tab = new FlashcardGeniusSettingTab(
+      { vault: { getAllLoadedFiles: () => [] } } as unknown as App,
+      { settings: DEFAULT_SETTINGS, updateSettings } as unknown as FlashcardGeniusPlugin,
+    )
+    tab.display()
+    expect(host.toggles.map(toggle => toggle.initial)).toEqual([false, false, false, true])
+    for (const toggle of host.toggles) await toggle.change(true)
+    expect(updateSettings.mock.calls).toEqual([
+      [{ hideReadingDifficulty: true }], [{ hideLivePreviewDifficulty: true }], [{ showAnswerColumnLabels: true }], [{ showDemoDeck: true }],
+    ])
   })
 })

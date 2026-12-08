@@ -142,7 +142,7 @@ describe('shared card selection and keyboard navigation', () => {
     fireEvent.click(app.card('c2'))
     expect(edit).toBeEnabled()
     fireEvent.click(edit)
-    expect(app.onOpenMarkdownSource).toHaveBeenCalledWith('Second.md')
+    expect(app.onOpenMarkdownSource).toHaveBeenCalledWith('Second.md', 'c2')
   })
 
   it('opens a source directly from Edit without changing later Library card clicks', () => {

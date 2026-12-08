@@ -4,9 +4,6 @@
   --card-image-max-height: 75cqh;
 
   --card-image-answer-base: 20px;
-  --answer-divider-primary: 3px;
-  --answer-divider-secondary: 2px;
-  --answer-divider-gap: clamp(0.5rem, 0.65em, 0.8rem);
 
   background-color: #F7F6F2;
   color: #111110;
@@ -30,10 +27,6 @@
 .flashcard-genius-root :is(.workspace-card, .flip-card) {
   --question-preferred-font: calc(var(--card-question-base, 13px) * var(--card-font-scale, 1) * var(--card-text-base-scale));
   --card-text-font-size: calc(var(--card-question-font-size, var(--question-preferred-font)) * 0.85);
-}
-
-.flashcard-genius-root :is(.workspace-card, .flip-card)[data-card-kind="text"] {
-  --answer-divider-gap: clamp(0.65rem, 0.8em, 1rem);
 }
 
 .flashcard-genius-root .flip-card {
@@ -301,18 +294,6 @@
   margin-inline: auto;
   border-radius: 9px;
   cursor: pointer;
-}
-
-/* Image content participates in text flow; long answers remain scrollable. */
-.card-image-area,
-.card-image-content {
-  display: block !important;
-  flex: 0 0 auto !important;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  height: auto !important;
-  overflow: visible !important;
 }
 
 .theme-neutral .flip-card-back .study-answer-divider {
@@ -1061,14 +1042,6 @@ body.flashcard-genius-resizing-sidebar {
   color: #6B6560;
 }
 
-.flashcard-genius-root .study-reset-button {
-  background: transparent;
-}
-
-.flashcard-genius-root .study-reset-button.is-hovered {
-  background: #F0EDE6;
-}
-
 .flashcard-genius-root .study-exit-button {
   border: 1px solid #E2DED4;
   background: transparent;
@@ -1099,22 +1072,14 @@ body.flashcard-genius-resizing-sidebar {
   color: var(--app-accent, #A5B4FC) !important;
 }
 
-.flashcard-genius-root .answer-column-divider {
-  flex: 0 0 auto;
-  height: var(--answer-divider-primary);
-  margin-block: var(--answer-divider-gap);
-  background: var(--app-divider, var(--app-accent, #4F46E5));
-  opacity: 0.9;
-}
-
-.flashcard-genius-root .answer-column-divider.is-secondary {
-  height: var(--answer-divider-secondary);
-  opacity: 0.55;
-}
-
 /* Keep column boundaries compact without changing paragraphs into columns. */
 .flashcard-genius-root .card-answer-group .card-answer-part {
   margin-block: 0;
+}
+
+.flashcard-genius-root .answer-column-section + .answer-column-section,
+.flashcard-genius-root .library-additional-answers .answer-column-section {
+  margin-block-start: 0.5em;
 }
 
 .flashcard-genius-root .card-answer-group .markdown-content :is(p, h1, h2, h3, h4, h5, h6, ul, ol, pre, blockquote) {
@@ -1241,4 +1206,152 @@ body.flashcard-genius-resizing-sidebar {
   background: var(--background-primary, var(--app-panel, #FFFFFF));
   color: var(--text-normal, #111110);
   font-size: 16px;
+}
+
+.flashcard-genius-root .answer-column-label {
+  font-size: 0.75em;
+  font-weight: 500;
+  opacity: 0.76;
+  margin-bottom: 0.15em;
+  overflow-wrap: anywhere;
+}
+
+.flashcard-genius-root .study-mixed-question {
+  font-size: var(--card-question-font-size, var(--question-preferred-font));
+  line-height: 1.45;
+}
+
+.flashcard-genius-root .study-session-controls {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: calc(11px * var(--app-ui-font-scale, 1.125));
+}
+
+.flashcard-genius-root .study-session-controls.is-compact {
+  display: flex;
+  align-items: center;
+}
+
+.flashcard-genius-root .study-command {
+  height: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--app-panel-border, #E2DED4);
+  border-radius: 6px;
+  background: var(--app-panel, #FAFAF8);
+  color: var(--text-muted, #6B6560);
+  font: inherit;
+  font-size: calc(12px * var(--app-ui-font-scale, 1.125));
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.flashcard-genius-root .study-command:enabled:hover {
+  border-color: var(--app-accent, #4F46E5);
+}
+
+.flashcard-genius-root .study-command:enabled:is([aria-pressed="true"], [data-ready="true"]) {
+  border-color: var(--app-accent, #4F46E5);
+  background: var(--app-accent-soft, #EEF2FF);
+  color: var(--app-accent-strong, #4338CA);
+}
+
+.flashcard-genius-root .study-command:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.flashcard-genius-root .study-card-accessible-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.flashcard-genius-root .study-shortcuts {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--app-panel-border, #E2DED4);
+  background: var(--app-panel, #FAFAF8);
+  color: var(--text-muted, #6B6560);
+  text-align: center;
+  font-size: calc(10.5px * var(--app-ui-font-scale, 1.125));
+}
+
+.flashcard-genius-root .study-empty-result {
+  color: var(--text-muted, #6B6560);
+  font-size: var(--font-ui-small, 13px);
+}
+
+.flashcard-genius-root .sidebar-card-preview .inline-math,
+.flashcard-genius-root .sidebar-card-preview mjx-container {
+  display: inline-block;
+  margin: 0;
+  line-height: 1;
+}
+
+.flashcard-genius-root .finder-folder-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.flashcard-genius-root .finder-folder-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  font-size: calc(11px * var(--app-ui-font-scale, 1.125));
+  cursor: pointer;
+}
+
+.flashcard-genius-root .finder-folder-name > span:first-of-type {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flashcard-genius-root .finder-folder-name:is(:hover, .is-selected) {
+  background: var(--app-accent-soft, #EEF2FF);
+  color: var(--app-accent-strong, #4338CA);
+}
+
+.flashcard-genius-root .finder-child-folders {
+  padding-inline-start: 10px;
+}
+
+.flashcard-genius-root .stats-card-row {
+  cursor: pointer;
+}
+
+.flashcard-genius-root .stats-card-row:is(:hover, :focus-visible) {
+  background: var(--app-accent-soft, #EEF2FF);
+}
+
+.flashcard-genius-root .finder-child-topics {
+  padding-inline-start: 10px;
+}
+
+.flashcard-genius-root .topic-expander {
+  flex: 0 0 24px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  cursor: pointer;
+}
+
+.flashcard-genius-root .flashcard-grid-placeholder {
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--app-panel, #FAFAF8);
 }

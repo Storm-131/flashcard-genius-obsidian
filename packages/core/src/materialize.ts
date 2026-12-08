@@ -30,6 +30,7 @@ export interface MaterializedDecks {
 
 export function materializeDeckDocuments(
   documents: DeckDocument[],
+  colorOffset = 0,
 ): MaterializedDecks {
   const categories: Category[] = []
   const categoryIdsByName = new Map<string, string>()
@@ -60,15 +61,20 @@ export function materializeDeckDocuments(
       id: deckId,
       name: document.title,
       categoryId,
-      color: deckColors[decks.length % deckColors.length],
+      color: deckColors[(colorOffset + decks.length) % deckColors.length],
       sourceFileName: document.sourceFileName,
     }
     decks.push(deck)
     cardOrderByDeck[deckId] = []
 
+    const ancestors: { id: string; level: number }[] = []
     for (const documentTopic of document.topics) {
       const topicId = createId("topic")
-      topics.push({ id: topicId, deckId, name: documentTopic.name })
+      const level = documentTopic.level ?? 2
+      while (ancestors.length && ancestors[ancestors.length - 1].level >= level) ancestors.pop()
+      const parentId = ancestors[ancestors.length - 1]?.id
+      topics.push({ id: topicId, deckId, name: documentTopic.name, ...(parentId ? { parentId } : {}), ...(documentTopic.level ? { level } : {}) })
+      ancestors.push({ id: topicId, level })
       for (const documentCard of documentTopic.cards) {
         const card: Card = {
           id: createId("card"),
@@ -76,6 +82,7 @@ export function materializeDeckDocuments(
           topicId,
           question: documentCard.question,
           answer: documentCard.answer,
+          answerColumnLabels: documentCard.answerColumnLabels,
           ...(documentCard.answerParts
             ? { answerParts: documentCard.answerParts }
             : {}),

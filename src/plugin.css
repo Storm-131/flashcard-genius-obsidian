@@ -11,9 +11,54 @@
   overflow: hidden;
 }
 
-.flashcard-genius-obsidian-host > .flashcard-genius-root {
-  width: 100%;
+.flashcard-genius-obsidian-host {
+  position: relative;
+}
+
+.flashcard-genius-host-content {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.flashcard-genius-host-app {
+  flex: 1;
+  min-height: 0;
+}
+
+.flashcard-genius-drop-prompt {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-align: center;
+}
+
+.flashcard-genius-drop-prompt [role="status"] {
+  display: block;
+  margin-top: 4px;
+}
+
+.flashcard-genius-obsidian-host.is-markdown-drop-target::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  z-index: 60;
+  border: 2px dashed var(--interactive-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--interactive-accent) 9%, transparent);
+  pointer-events: none;
+}
+
+.markdown-source-view :is(tr, .cm-line).flashcard-genius-source-row {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+.markdown-source-view tr.flashcard-genius-source-row > td {
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
 }
 
 /* Fallback palette rules for Obsidian versions without reliable @scope support. */
@@ -281,4 +326,8 @@
 
 .flashcard-genius-settings button {
   font-weight: 600;
+}
+.markdown-preview-view .flashcard-genius-hidden-rating,
+.markdown-source-view.is-live-preview .cm-table-widget:not(:focus-within):not(.has-focus) .flashcard-genius-hidden-rating {
+  display: none !important;
 }

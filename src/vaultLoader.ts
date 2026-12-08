@@ -5,6 +5,7 @@ import {
   parseDeckMarkdown,
   type DeckDocument,
   type DeckDocumentCard,
+  type Category,
   type MaterializedDecks,
 } from "@flashcard-genius/core"
 import {
@@ -24,6 +25,7 @@ export interface CardSource {
   answer: string
   difficulty: number
   hasDifficultyColumn?: boolean
+  onlyRatedTables?: boolean
 }
 
 export interface VaultLoadResult extends MaterializedDecks {
@@ -92,51 +94,42 @@ function collectImageFiles(target: TAbstractFile): TFile[] {
     .sort((left, right) => left.path.localeCompare(right.path))
 }
 
-function getCategoryName(
-  target: TAbstractFile,
-  file: TFile,
-): string | undefined {
-  if (target instanceof TFile) return file.parent?.name
-  if (!(target instanceof TFolder)) return undefined
-
-  const relativePath = file.path.slice(target.path.length).replace(/^\//, "")
-  const segments = relativePath.split("/").filter(Boolean)
-  return segments.length > 1 ? segments[0] : target.name
+function parentPath(path: string): string {
+  return path.substring(0, path.lastIndexOf("/"))
 }
 
-function getImageFolderLocation(
-  target: TAbstractFile,
-  file: TFile,
-): { categoryName: string; deckName: string } {
-  if (!(target instanceof TFolder)) {
-    return {
-      categoryName: file.parent?.name ?? "Images",
-      deckName: file.basename,
+export function withVaultFolders(data: VaultLoadResult, selections: readonly VaultSelection[]): VaultLoadResult {
+  const roots = new Set(selections.filter(selection => selection.kind === "folder").map(selection => normalizePath(selection.path).replace(/^\/$/, "")))
+  const byPath = new Map<string, Category>()
+  const decks = data.decks.map(deck => {
+    const path = parentPath(deck.sourceFileName ?? "")
+    if (!path) return deck
+    const ancestors: string[] = []
+    for (let folder = path; folder; folder = parentPath(folder)) ancestors.push(folder)
+    let rootIndex = 0
+    for (const [index, folder] of ancestors.entries()) if (roots.has(folder)) rootIndex = index
+    if (roots.has("")) rootIndex = ancestors.length - 1
+    for (const folder of ancestors.slice(0, rootIndex + 1)) {
+      if (byPath.has(folder)) continue
+      byPath.set(folder, {
+        id: `vault-folder:${folder}`,
+        name: folder.slice(folder.lastIndexOf("/") + 1),
+        vaultPath: folder,
+      })
+    }
+    const categoryId = byPath.get(path)!.id
+    return deck.categoryId === categoryId ? deck : { ...deck, categoryId }
+  })
+  for (const [path, folder] of byPath) {
+    for (let parent = parentPath(path); parent; parent = parentPath(parent)) {
+      const ancestor = byPath.get(parent)
+      if (!ancestor) continue
+      folder.parentId = ancestor.id
+      break
     }
   }
-
-  const relativePath = file.path.slice(target.path.length).replace(/^\//, "")
-  const segments = relativePath.split("/").filter(Boolean)
-  const folderSegments = segments.slice(0, -1)
-
-  if (folderSegments.length >= 2) {
-    return {
-      categoryName: folderSegments[0],
-      deckName: folderSegments[1],
-    }
-  }
-
-  if (folderSegments.length === 1) {
-    return {
-      categoryName: target.name,
-      deckName: folderSegments[0],
-    }
-  }
-
-  return {
-    categoryName: target.name,
-    deckName: "Images",
-  }
+  const categories = [...byPath.values()].sort((a, b) => a.vaultPath!.localeCompare(b.vaultPath!))
+  return { ...data, categories, decks }
 }
 
 function resolveImagePath(
@@ -207,12 +200,19 @@ export function resolveVaultSelection(
 export async function loadVaultSelections(
   app: App,
   selections: VaultSelection[],
+  onlyRatedTables = false,
+  existing?: VaultLoadResult,
 ): Promise<VaultLoadResult> {
   const loadedDocuments: LoadedDocument[] = []
   const skippedFiles: string[] = []
   const sourceContents: Record<string, string> = {}
   const seenMarkdownPaths = new Set<string>()
   const seenImagePaths = new Set<string>()
+  const importedMarkdown = new Set(existing?.sourcePaths)
+  const importedImageFolders = new Set(existing?.decks
+    .map(deck => deck.sourceFileName ?? "")
+    .filter(path => path && !/\.md$/i.test(path))
+    .map(parentPath))
 
   for (const selection of selections) {
     const target = resolveVaultSelection(app, selection)
@@ -221,14 +221,19 @@ export async function loadVaultSelections(
       continue
     }
 
-    let loadedMarkdownCount = 0
+    let hasMarkdownDeck = false
     for (const file of collectMarkdownFiles(target)) {
+      if (importedMarkdown.has(file.path)) {
+        hasMarkdownDeck = true
+        continue
+      }
       if (seenMarkdownPaths.has(file.path)) continue
       seenMarkdownPaths.add(file.path)
 
       try {
         const content = await app.vault.cachedRead(file)
-        const originalDocument = parseDeckMarkdown(content, file.name)
+        const originalDocument = parseDeckMarkdown(content, file.name, { onlyRatedTables })
+        if (onlyRatedTables && originalDocument.topics.length === 0) continue
         sourceContents[file.path] = content
         loadedDocuments.push({
           originalDocument,
@@ -236,47 +241,43 @@ export async function loadVaultSelections(
             app,
             {
               ...originalDocument,
-              categoryName: getCategoryName(target, file),
+              sourceFileName: file.path,
             },
             file.path,
           ),
           filePath: file.path,
           content,
         })
-        loadedMarkdownCount += 1
+        importedMarkdown.add(file.path)
+        hasMarkdownDeck = true
       } catch {
         skippedFiles.push(file.path)
       }
     }
 
-    if (loadedMarkdownCount === 0) {
+    if (!hasMarkdownDeck) {
       const imageFiles = collectImageFiles(target).filter((file) => {
-        if (seenImagePaths.has(file.path)) return false
+        if (seenImagePaths.has(file.path) || importedImageFolders.has(parentPath(file.path))) return false
         seenImagePaths.add(file.path)
         return true
       })
       if (imageFiles.length > 0) {
-        const imageGroups = new Map<
-          string,
-          { categoryName: string; deckName: string; files: TFile[] }
-        >()
+        const imageGroups = new Map<string, TFile[]>()
         for (const file of imageFiles) {
-          const location = getImageFolderLocation(target, file)
-          const key = `${location.categoryName}\u0000${location.deckName}`
-          const group = imageGroups.get(key)
-          if (group) group.files.push(file)
-          else imageGroups.set(key, { ...location, files: [file] })
+          const path = parentPath(file.path)
+          const group = imageGroups.get(path)
+          if (group) group.push(file)
+          else imageGroups.set(path, [file])
         }
 
-        for (const group of imageGroups.values()) {
+        for (const [path, files] of imageGroups) {
           const imageDeck: DeckDocument = {
-            title: group.deckName,
-            categoryName: group.categoryName,
-            sourceFileName: group.files[0]?.path ?? target.path,
+            title: path.slice(path.lastIndexOf("/") + 1) || "Images",
+            sourceFileName: files[0].path,
             topics: [
               {
                 name: "Images",
-                cards: group.files.map((file) => ({
+                cards: files.map((file) => ({
                   question: file.basename,
                   answer: `![${file.basename}](${app.vault.getResourcePath(file)})`,
                   difficulty: 0,
@@ -298,6 +299,8 @@ export async function loadVaultSelections(
 
   if (loadedDocuments.length === 0) {
     if (selections.length === 0) return createEmptyVaultLoadResult()
+    if (existing?.cards.length) return { ...createEmptyVaultLoadResult(), skippedFiles }
+    if (onlyRatedTables && skippedFiles.length === 0) return createEmptyVaultLoadResult()
     throw new Error(
       "No valid Flashcard Genius decks were found in the selected files or folders.",
     )
@@ -305,6 +308,7 @@ export async function loadVaultSelections(
 
   const materialized = materializeDeckDocuments(
     loadedDocuments.map((item) => item.document),
+    existing?.decks.length,
   )
   const cardSources: Record<string, CardSource> = {}
   let materializedCardIndex = 0
@@ -325,6 +329,7 @@ export async function loadVaultSelections(
             answer: card.answer,
             difficulty: card.difficulty,
             hasDifficultyColumn: card.hasDifficultyColumn,
+            onlyRatedTables,
           }
         }
       }
@@ -332,7 +337,7 @@ export async function loadVaultSelections(
     }
   }
 
-  return {
+  return withVaultFolders({
     ...materialized,
     cardSources,
     sourceContents,
@@ -342,7 +347,7 @@ export async function loadVaultSelections(
       loadedDocuments.length === 1
         ? loadedDocuments[0].document.title
         : "Flashcard Genius",
-  }
+  }, selections)
 }
 
 export async function loadVaultSelection(

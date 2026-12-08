@@ -1,6 +1,6 @@
 import { ImportExportError } from './errors'
 import type { DeckDocument, DeckDocumentTopic } from './importExportTypes'
-import { isTableDivider, parseTableCard, tableCells } from './markdownTable'
+import { hasDifficultyColumn, isTableDivider, markdownStructuralLines, parseTableCard, tableCells } from './markdownTable'
 
 function normalizeTopicName(value: string): string {
   const trimmed = value.trim()
@@ -9,7 +9,7 @@ function normalizeTopicName(value: string): string {
 
 const legacyDelimiterPattern = /^\s*-\s+-\s+-\s*$/
 
-function parseLegacyTopics(lines: string[]): DeckDocumentTopic[] {
+function parseLegacyTopics(lines: string[], structuralLines: string[]): DeckDocumentTopic[] {
   const topics: DeckDocumentTopic[] = []
   let currentTopic: DeckDocumentTopic | null = null
   let currentQuestion: string | null = null
@@ -30,7 +30,7 @@ function parseLegacyTopics(lines: string[]): DeckDocumentTopic[] {
     answerLines = []
   }
 
-  for (const line of lines) {
+  for (const [index, line] of structuralLines.entries()) {
     if (legacyDelimiterPattern.test(line)) {
       finishCard()
       continue
@@ -49,14 +49,15 @@ function parseLegacyTopics(lines: string[]): DeckDocumentTopic[] {
       currentQuestion = question.startsWith('**') && question.endsWith('**') ? question.slice(2, -2).trim() : question
       continue
     }
-    if (currentQuestion !== null) answerLines.push(line)
+    if (currentQuestion !== null) answerLines.push(lines[index])
   }
   finishCard()
   return topics.filter(topic => topic.cards.length > 0)
 }
 
-export function parseDeckMarkdown(markdown: string, sourceFileName?: string): DeckDocument {
-  const lines = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
+export function parseDeckMarkdown(markdown: string, sourceFileName?: string, options: { onlyRatedTables?: boolean } = {}): DeckDocument {
+  const rawLines = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
+  const lines = markdownStructuralLines(rawLines)
   const titleLine = lines.find(line => /^#\s+/.test(line) && !/^##/.test(line))
   const title = titleLine?.replace(/^#\s+/, '').trim() ?? ''
   const problems: string[] = []
@@ -65,13 +66,14 @@ export function parseDeckMarkdown(markdown: string, sourceFileName?: string): De
 
   const topics: DeckDocumentTopic[] = []
   let currentTopic: DeckDocumentTopic | null = null
+  let recognizedTable = false
 
   for (let index = 0; index < lines.length; index += 1) {
-    const topicMatch = lines[index].match(/^##\s+(.+)$/)
-    if (topicMatch && !lines[index].startsWith('###')) {
-      const name = normalizeTopicName(topicMatch[1])
-      if (!name) problems.push('An H2 subtopic has no name.')
-      currentTopic = { name: name || 'General', cards: [] }
+    const topicMatch = lines[index].match(/^\s{0,3}(#{2,6})[ \t]+(.+?)\s*$/)
+    if (topicMatch) {
+      const name = normalizeTopicName(topicMatch[2].replace(/\s+#+$/, ''))
+      const level = topicMatch[1].length
+      currentTopic = { name: name || 'General', ...(level > 2 ? { level } : {}), cards: [] }
       topics.push(currentTopic)
       continue
     }
@@ -83,6 +85,13 @@ export function parseDeckMarkdown(markdown: string, sourceFileName?: string): De
     }
 
     const header = tableCells(lines[index])
+    if (options.onlyRatedTables && !hasDifficultyColumn(header)) {
+      index += 2
+      while (index < lines.length && lines[index].trim().startsWith('|')) index += 1
+      index -= 1
+      continue
+    }
+    recognizedTable = true
     if (header.length < 2) {
       problems.push('A card table requires Question and Answer columns.')
       continue
@@ -100,8 +109,9 @@ export function parseDeckMarkdown(markdown: string, sourceFileName?: string): De
     index -= 1
   }
 
-  let populatedTopics = topics.filter(topic => topic.cards.length > 0)
-  if (populatedTopics.length === 0) populatedTopics = parseLegacyTopics(lines)
+  let populatedTopics = retainPopulatedTopics(topics)
+  if (options.onlyRatedTables && !recognizedTable) return { title, topics: [], sourceFileName }
+  if (populatedTopics.length === 0 && !options.onlyRatedTables) populatedTopics = parseLegacyTopics(rawLines, lines)
   if (populatedTopics.length === 0) problems.push('No cards were found in Markdown tables.')
 
   if (problems.length > 0) {
@@ -112,4 +122,16 @@ export function parseDeckMarkdown(markdown: string, sourceFileName?: string): De
   }
 
   return { title, topics: populatedTopics, sourceFileName }
+}
+
+export function retainPopulatedTopics(topics: DeckDocumentTopic[]): DeckDocumentTopic[] {
+  const ancestors: { topic: DeckDocumentTopic; level: number }[] = []
+  const keep = new Set<DeckDocumentTopic>()
+  for (const topic of topics) {
+    const level = topic.level ?? 2
+    while (ancestors.length && ancestors[ancestors.length - 1].level >= level) ancestors.pop()
+    ancestors.push({ topic, level })
+    if (topic.cards.length) for (const ancestor of ancestors) keep.add(ancestor.topic)
+  }
+  return topics.filter(topic => keep.has(topic))
 }

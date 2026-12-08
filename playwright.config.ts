@@ -1,5 +1,8 @@
-import { defineConfig } from '@playwright/test'
+import { chromium, defineConfig } from '@playwright/test'
 import { existsSync } from 'node:fs'
+
+const systemChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const useSystemChrome = process.platform === 'darwin' && !existsSync(chromium.executablePath()) && existsSync(systemChrome)
 
 export default defineConfig({
   testDir: './tests/browser',
@@ -9,8 +12,8 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     headless: true,
     screenshot: 'only-on-failure',
-    launchOptions: process.platform === 'darwin' && existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-      ? { executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }
+    launchOptions: useSystemChrome
+      ? { executablePath: systemChrome }
       : {},
   },
   webServer: {

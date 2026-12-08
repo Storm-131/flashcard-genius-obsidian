@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 const image = (width: number, height: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#99D9BD"/><circle cx="${width / 2}" cy="${height / 2}" r="${Math.min(width, height) / 3}" fill="#167556"/></svg>`)}`
 const columns = ['**Blauer Drache**', '*Glaucus atlanticus*', 'Meeresschnecke.\nLebt im offenen Meer.', '$x^2 + y^2 = 1$']
 
-test('fills front image frames, renders compact column dividers and preserves controls at four cards per row', async ({ page }, testInfo) => {
+test('fills front image frames, renders compact answer sections and preserves controls at four cards per row', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 })
   const cards = [[120, 90], [90, 120], [100, 100], [40, 30]].map(([width, height], index) => ({
     id: `image-${index}`, deckId: 'preview', question: `![Image ${index}](${image(width, height)})`,
@@ -51,13 +51,14 @@ test('fills front image frames, renders compact column dividers and preserves co
   for (const card of await cardsInGrid.all()) {
     const back = card.locator('.flip-card-back')
     await expect(back.locator('img')).toHaveCount(0)
-    const lines = back.locator('.answer-column-divider')
-    expect(await lines.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).height))).toEqual(['3px', '2px', '2px'])
+    await expect(back.locator('.answer-column-divider, .study-answer-divider')).toHaveCount(0)
     const fonts = await back.locator('.card-answer-part').evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize)))
     for (let index = 1; index < fonts.length; index++) {
-      expect(fonts[index]).toBeCloseTo(fonts[index - 1] * 0.85, 2)
+      expect(fonts[index]).toBeCloseTo(fonts[0] * 0.85, 2)
     }
-    const gaps = await lines.evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).marginTop) + parseFloat(getComputedStyle(node).marginBottom)))
+    const gaps = await back.locator('.answer-column-section + .answer-column-section').evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).marginBlockStart)))
+    expect(gaps).toHaveLength(3)
+    expect(Math.min(...gaps)).toBeGreaterThan(0)
     expect(Math.max(...gaps)).toBeLessThan(22)
     await expect(back.locator('em')).toHaveCSS('font-style', 'italic')
   }

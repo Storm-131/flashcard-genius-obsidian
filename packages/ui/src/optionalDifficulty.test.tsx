@@ -6,7 +6,7 @@ import { StudyCard } from './components/StudyMode'
 import StatsMode from './components/StatsMode'
 
 function mixedDeck() {
-  return materializeDeckDocuments([parseDeckMarkdown('# Mixed\n| Q | A | Details |\n| --- | --- | --- |\n| Unrated | Answer | Unique detail 5 |\n\n| Q | A | Stars |\n| --- | --- | --- |\n| Rated | Answer | 3 |')])
+  return materializeDeckDocuments([parseDeckMarkdown('# Mixed\n| Q | A | Details |\n| --- | --- | --- |\n| Unrated | Answer | Unique detail 5 |\n\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Rated | Answer | 3 |')])
 }
 
 describe('optional difficulty controls', () => {
@@ -39,7 +39,7 @@ describe('optional difficulty controls', () => {
     expect(onPersistDifficulty).not.toHaveBeenCalled()
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     fireEvent.mouseEnter(button.parentElement!)
-    expect(screen.getByRole('tooltip')).toHaveTextContent('These decks have no rating column. Name the last column ⭐, *, or Difficulty.')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('These decks have no rating column. Name the last column ⭐ or *.')
     fireEvent.mouseLeave(button.parentElement!)
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     fireEvent.focus(button.parentElement!)

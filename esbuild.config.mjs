@@ -70,7 +70,7 @@ const config = {
   format: 'cjs',
   target: 'es2020',
   outfile: path.join(outputDirectory, 'main.js'),
-  external: ['obsidian'],
+  external: ['obsidian', '@codemirror/view'],
   jsx: 'automatic',
   minify: production,
   sourcemap: false,

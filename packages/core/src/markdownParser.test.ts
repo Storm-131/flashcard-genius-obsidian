@@ -7,7 +7,7 @@ function parseRow(answers: string[], rating = "3", question = "Question") {
   const header = [
     "Front",
     ...answers.map((_, index) => `Detail ${index}`),
-    "Rating",
+    "⭐",
   ]
   return parseDeckMarkdown(
     [
@@ -20,7 +20,7 @@ function parseRow(answers: string[], rating = "3", question = "Question") {
 }
 
 describe("positional Markdown cards", () => {
-  it.each(["⭐", "⭐️", "★", "★︎", "*", "Sterne", "Stars", "Schwierigkeit", "Difficulty", "Rating", "  dIfFiCuLtY  "])(
+  it.each(["⭐", "⭐️", "*"])(
     "recognises the explicit final difficulty header %j",
     (header) => {
       const card = parseDeckMarkdown(`# Deck\n| Q | A | ${header} |\n| --- | --- | --- |\n| Question | Answer | 4 |`).topics[0].cards[0]
@@ -33,7 +33,7 @@ describe("positional Markdown cards", () => {
     (header) => {
       const card = parseDeckMarkdown(`# Deck\n| Q | A | ${header} |\n| --- | --- | --- |\n| Question | Answer | 5 |`).topics[0].cards[0]
       expect(card).toEqual({
-        question: "Question", answer: "Answer\n\n5", difficulty: 0, hasDifficultyColumn: false,
+        question: "Question", answer: "Answer\n\n5", answerColumnLabels: ["A", header], difficulty: 0, hasDifficultyColumn: false,
         answerParts: [{ content: "Answer", columnIndex: 0 }, { content: "5", columnIndex: 1 }],
       })
     },
@@ -49,7 +49,7 @@ describe("positional Markdown cards", () => {
     const card = parseDeckMarkdown("# Deck\n| Q | Name | Species | Notes |\n| --- | --- | --- | --- |\n| ![[bird.webp]] | | *Parus major* | **Bird**<br>Details |")
       .topics[0].cards[0]
     expect(card).toEqual({
-      question: "![[bird.webp]]", answer: "*Parus major*\n\n**Bird**\nDetails", difficulty: 0, hasDifficultyColumn: false,
+      answerColumnLabels: ["Name", "Species", "Notes"], question: "![[bird.webp]]", answer: "*Parus major*\n\n**Bird**\nDetails", difficulty: 0, hasDifficultyColumn: false,
       answerParts: [{ content: "*Parus major*", columnIndex: 1 }, { content: "**Bird**\nDetails", columnIndex: 2 }],
     })
   })
@@ -64,6 +64,7 @@ describe("positional Markdown cards", () => {
     expect(parseRow(["**Answer**"])).toEqual({
       question: "Question",
       answer: "**Answer**",
+      answerColumnLabels: ["Detail 0"],
       difficulty: 3,
       hasDifficultyColumn: true,
     })
@@ -96,6 +97,7 @@ describe("positional Markdown cards", () => {
       expect(parseRow(["Bird", "*Parus major*"], "4", question)).toEqual({
         question: "![[Kohlmeise.webp|100]]",
         answer: "Bird\n\n*Parus major*",
+        answerColumnLabels: ["Detail 0", "Detail 1"],
         difficulty: 4,
         hasDifficultyColumn: true,
         answerParts: [
@@ -158,11 +160,12 @@ describe("positional Markdown cards", () => {
 
   it("keeps the answer when the final difficulty cell is missing", () => {
     const card = parseDeckMarkdown(
-      "# Deck\n| Q | A | Rating |\n| --- | --- | --- |\n| Question | Answer |",
+      "# Deck\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Question | Answer |",
     ).topics[0].cards[0]
     expect(card).toEqual({
       question: "Question",
       answer: "Answer",
+      answerColumnLabels: ["A"],
       difficulty: 0,
       hasDifficultyColumn: true,
     })
@@ -173,7 +176,7 @@ describe("positional Markdown cards", () => {
       parseDeckMarkdown(
         "# Deck\n| Q | A |\n| --- | --- |\n| Question | Answer |",
       ).topics[0].cards[0],
-    ).toEqual({ question: "Question", answer: "Answer", difficulty: 0, hasDifficultyColumn: false })
+    ).toEqual({ question: "Question", answer: "Answer", answerColumnLabels: ["A"], difficulty: 0, hasDifficultyColumn: false })
     expect(
       parseDeckMarkdown(
         "# Deck\n## Allgemein\n#### **Question**\nAnswer\n- - -",
@@ -191,6 +194,7 @@ describe("positional Markdown cards", () => {
     expect(deck.topics[0].cards[0]).toEqual({
       question: "![[Kohlmeise.webp|100]]",
       answer: "**Kohlmeise**\n(*Parus major*)",
+      answerColumnLabels: ["Antwort"],
       difficulty: 1,
       hasDifficultyColumn: true,
       answerParts: [

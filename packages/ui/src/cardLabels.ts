@@ -14,7 +14,11 @@ function plainText(value: string): string {
 }
 
 export function cardReferenceName(card: Card): string {
-  if (!hasMarkdownImages(card.question)) return plainText(card.question)
-  // The parser places the second column first in the merged answer.
-  return plainText(card.answer.split('\n\n')[0]) || 'Image card'
+  return plainText(cardReferenceMarkdown(card))
+}
+
+export function cardReferenceMarkdown(card: Card): string {
+  const content = hasMarkdownImages(card.question) ? card.answer.split('\n\n', 1)[0] : card.question
+  return content.replace(/!\[\[[^\]]*\]\]/g, '').replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[\r\n]+/g, ' ').trim() || 'Image card'
 }

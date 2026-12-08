@@ -19,8 +19,7 @@ describe('answer column rendering', () => {
     const group = container.querySelector('.text-question-answer')!
     const parts = group.querySelectorAll<HTMLElement>('.card-answer-part')
     expect(Array.from(parts).map(part => part.dataset.columnIndex)).toEqual(['0', '1', '2'])
-    expect(group.querySelector('.answer-column-divider')?.previousElementSibling).toBe(parts[0])
-    expect(group.querySelector('.answer-column-divider')?.nextElementSibling).toBe(parts[1])
+    expect(group.querySelector('.answer-column-divider')).toBeNull()
     expect(group.querySelector('strong')).toHaveTextContent('Blauer Drache')
     expect(group.querySelector('em')).toHaveTextContent('Glaucus atlanticus')
     expect(Array.from(parts[2].querySelectorAll('p')).map(node => node.textContent)).toEqual(['Meeresschnecke', 'Details'])
@@ -32,12 +31,10 @@ describe('answer column rendering', () => {
     }
   })
 
-  it('adds column dividers to text cards without changing text or font rendering', () => {
+  it('renders text answer columns without dividers', () => {
     const { container } = render(<CardAnswer card={card} content={card.answer} imageQuestion={false} fontScale={1} sourcePath="" />)
     expect(container.querySelectorAll('.card-answer-part')).toHaveLength(3)
-    expect(container.querySelectorAll('.answer-column-divider')).toHaveLength(2)
-    expect(container.querySelector('.answer-column-divider.is-primary')).toBeInTheDocument()
-    expect(container.querySelector('.answer-column-divider.is-secondary')).toBeInTheDocument()
+    expect(container.querySelectorAll('.answer-column-divider')).toHaveLength(0)
     expect(container).toHaveTextContent('Meeresschnecke')
   })
 
@@ -47,7 +44,7 @@ describe('answer column rendering', () => {
     const { container } = render(<CardAnswer card={value} content={answer} imageQuestion fontScale={1} sourcePath="" />)
     expect(Array.from(container.querySelectorAll<HTMLElement>('.card-answer-part')).map(part => part.dataset.columnIndex)).toEqual(['1', '3'])
     expect(container.querySelectorAll('.markdown-paragraph-gap')).toHaveLength(1)
-    expect(container.querySelectorAll('.answer-column-divider')).toHaveLength(1)
+    expect(container.querySelectorAll('.answer-column-divider')).toHaveLength(0)
     expect(value.answer).toBe(answer)
   })
 

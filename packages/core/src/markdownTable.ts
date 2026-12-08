@@ -60,6 +60,26 @@ export function isTableDivider(line: string): boolean {
   return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line)
 }
 
+// Keep source line indices while ignoring fenced examples and YAML frontmatter.
+export function markdownStructuralLines(lines: readonly string[]): string[] {
+  const frontmatterEnd = /^(?:\uFEFF)?---\s*$/.test(lines[0] ?? '')
+    ? lines.findIndex((line, index) => index > 0 && /^(---|\.\.\.)\s*$/.test(line)) : -1
+  let fence: string | undefined
+  return lines.map((line, index) => {
+    if (index <= frontmatterEnd) return ''
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = undefined
+      return ''
+    }
+    if (marker) {
+      fence = marker[1]
+      return ''
+    }
+    return index === 0 ? line.replace(/^\uFEFF/, '') : line
+  })
+}
+
 export function unescapeTableCell(value: string): string {
   return value
     .replace(/\\\|/g, "|")
@@ -69,12 +89,15 @@ export function unescapeTableCell(value: string): string {
 
 // Match only an explicit final header, never the contents of a card row.
 export function hasDifficultyColumn(header: readonly TableCell[]): boolean {
-  if (header.length < 3) return false
-  const name = header[header.length - 1].value
+  return isDifficultyHeader(header.map(cell => cell.value))
+}
+
+export function isDifficultyHeader(labels: readonly string[]): boolean {
+  if (labels.length < 3) return false
+  const name = labels[labels.length - 1]
     .replace(/[\uFE0E\uFE0F]/g, "")
     .trim()
-    .toLowerCase()
-  return ["⭐", "★", "*", "sterne", "stars", "schwierigkeit", "difficulty", "rating"].includes(name)
+  return ["⭐", "*"].includes(name)
 }
 
 export function parseTableCard(
@@ -103,6 +126,7 @@ export function parseTableCard(
     .filter((part) => part.content)
   const card: DeckDocumentCard = {
     question,
+    answerColumnLabels: header.slice(1, hasDifficulty ? -1 : undefined).map(cell => unescapeTableCell(cell.value)),
     answer: answerParts.map((part) => part.content).join("\n\n"),
     hasDifficultyColumn: hasDifficulty,
     difficulty:

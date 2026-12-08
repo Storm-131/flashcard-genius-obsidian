@@ -8,7 +8,7 @@ import type { DeckDocument } from './types'
 
 describe('Markdown deck format', () => {
   it('retains mixed rating support and answer positions through materialisation and export', () => {
-    const document = parseDeckMarkdown('# Mixed\n## Topic\n| Q | A | Number |\n| --- | --- | --- |\n| One | Answer | 5 |\n\n| Q | A | Stars |\n| --- | --- | --- |\n| Two | Answer | 3 |\n\n| Q | Name | Species | Notes |\n| --- | --- | --- | --- |\n| Three | | Second | Final |')
+    const document = parseDeckMarkdown('# Mixed\n## Topic\n| Q | A | Number |\n| --- | --- | --- |\n| One | Answer | 5 |\n\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Two | Answer | 3 |\n\n| Q | Name | Species | Notes |\n| --- | --- | --- | --- |\n| Three | | Second | Final |')
     const imported = materializeDeckDocuments([document])
     expect(imported.cards.map(card => card.hasDifficultyColumn)).toEqual([false, true, false])
     const exported = buildDeckDocument(imported.decks[0], imported.cards, imported.topics, imported.cardOrderByDeck[imported.decks[0].id])
@@ -66,6 +66,7 @@ describe('Markdown deck format', () => {
           answer: 'Ein Energieträger.\n\n- Punkt 1\n- Punkt 2\n\n![Schema](img/schema.png)',
           difficulty: 4,
           hasDifficultyColumn: true,
+          answerColumnLabels: ['Answer'],
         }],
       }],
     }
@@ -111,6 +112,7 @@ describe('Markdown deck format', () => {
 
     expect(document.topics[0].cards[0]).toEqual({
       question: 'Conditional probability',
+      answerColumnLabels: ['Answer'],
       answer: '$P(A|B) = P(A \\cap B) / P(B)$',
       difficulty: 5,
       hasDifficultyColumn: true,

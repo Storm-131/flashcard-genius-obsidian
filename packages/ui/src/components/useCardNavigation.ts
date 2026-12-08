@@ -9,10 +9,11 @@ interface Options {
   onSelectCard?: (id: string) => void
   onFlip?: (id: string) => void
   onRate?: (card: Card, value: number) => void
+  skipNextSelectionScroll?: RefObject<boolean>
 }
 
 // Listen on this application root only, including its Finder, never on document.
-export default function useCardNavigation({ containerRef, groups, columns, selectedCardId, onSelectCard, onFlip, onRate }: Options) {
+export default function useCardNavigation({ containerRef, groups, columns, selectedCardId, onSelectCard, onFlip, onRate, skipNextSelectionScroll }: Options) {
   useEffect(() => {
     // Selection changes start each card at the top, on either face.
     containerRef.current?.querySelectorAll<HTMLElement>('.card-content-viewport, .card-heading').forEach(element => {
@@ -35,7 +36,9 @@ export default function useCardNavigation({ containerRef, groups, columns, selec
       if (key.defaultPrevented || key.isComposing || key.altKey || key.ctrlKey || key.metaKey || key.shiftKey || !(target instanceof Element)) return
       if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .monaco-editor, [role="dialog"], dialog, .modal')) return
       if (target.closest('a, button') && !target.closest('.sidebar-card-preview')) return
-      const index = cards.findIndex(card => card.id === selectedCardId)
+      const focusedCardId = key.key === ' ' && onFlip && target === target.ownerDocument.activeElement
+        ? (target as HTMLElement).dataset.cardId : undefined
+      const index = cards.findIndex(card => card.id === (focusedCardId ?? selectedCardId))
       if (index < 0) return
       const card = cards[index]
       let next: Card | undefined
@@ -49,7 +52,10 @@ export default function useCardNavigation({ containerRef, groups, columns, selec
       } else if (key.key === ' ') {
         key.preventDefault()
         key.stopPropagation()
-        if (!key.repeat) onFlip?.(card.id)
+        if (!key.repeat && onFlip) {
+          if (focusedCardId && focusedCardId !== selectedCardId) onSelectCard(card.id)
+          onFlip(card.id)
+        }
         return
       } else if (/^[1-5]$/.test(key.key) && onRate) {
         key.preventDefault()
@@ -70,9 +76,10 @@ export default function useCardNavigation({ containerRef, groups, columns, selec
     const root = panel?.closest('.flashcard-genius-root') ?? panel
     const selected = Array.from(panel?.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])
       .find(element => element.dataset.cardId === selectedCardId)
-    selected?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    if (skipNextSelectionScroll?.current) skipNextSelectionScroll.current = false
+    else selected?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
     if (root?.contains(document.activeElement) && document.activeElement?.matches('[data-card-id], .topbar-mode-button')) {
       selected?.focus({ preventScroll: true })
     }
-  }, [containerRef, selectedCardId, groups])
+  }, [containerRef, selectedCardId, groups, skipNextSelectionScroll])
 }

@@ -1,12 +1,45 @@
 import type { App } from 'obsidian'
-import { TFile } from 'obsidian'
+import { TFile, TFolder } from 'obsidian'
 import { describe, expect, it, vi } from 'vitest'
 import birdsMarkdown from '../packages/core/src/fixtures/birds.md?raw'
 import { loadVaultSelections } from './vaultLoader'
+import { createDemoDeck } from './demoDeck'
+import { getDroppedMarkdown } from './vaultDrop'
 
 describe('vault Markdown import', () => {
+  it('uses full folder paths and handles duplicate paths from a native multiple-file drag', async () => {
+    const file = (path: string) => Object.assign(new TFile(), { path, name: 'Deck.md' })
+    const folder = (path: string, children: (TFile | TFolder)[]) => Object.assign(new TFolder(), { path, children })
+    const a = file('Notes/A/Same/Deck.md')
+    const b = file('Notes/B/Same/Deck.md')
+    const root = folder('Notes', [folder('Notes/A', [folder('Notes/A/Same', [a])]), folder('Notes/B', [folder('Notes/B/Same', [b])])])
+    const app = {
+      dragManager: { draggable: { type: 'files', files: [a, a, root, b] } },
+      vault: {
+        getAbstractFileByPath: (path: string) => [root, a, b].find(entry => entry.path === path) ?? null,
+        cachedRead: vi.fn(async () => '# Deck\n| Q | A | ⭐ |\n| --- | --- | --- |\n| One | Answer | 5 |'),
+      },
+    } as unknown as App
+    const drop = getDroppedMarkdown(app)
+    expect(drop.map(selection => selection.path)).toEqual([a.path, b.path])
+    const data = await loadVaultSelections(app, [{ path: root.path, kind: 'folder' }, ...drop], true)
+    expect(data.decks.map(deck => deck.sourceFileName)).toEqual([a.path, b.path])
+    expect(data.categories.filter(category => category.name === 'Same').map(category => category.parentId))
+      .toEqual(['vault-folder:Notes/A', 'vault-folder:Notes/B'])
+    expect((await loadVaultSelections(app, drop, true, data)).cards).toEqual([])
+    expect(app.vault.cachedRead).toHaveBeenCalledTimes(2)
+  })
+
+  it('builds the offline demo with the normal parser and no source file', () => {
+    const data = createDemoDeck()
+    expect(data.decks[0]).toMatchObject({ name: 'Getting started – Demo deck' })
+    expect(data.decks[0].sourceFileName).toBeUndefined()
+    expect(data.cards).toHaveLength(12)
+    expect(data.cards.some(card => card.question.includes('data:image/svg+xml,'))).toBe(true)
+    expect(data.cards.some(card => card.hasDifficultyColumn === false)).toBe(true)
+  })
   it('retains rating support per card and source when loading mixed tables', async () => {
-    const markdown = '# Mixed\n| Q | A | Notes |\n| --- | --- | --- |\n| One | Answer | 5 |\n\n| Q | A | Sterne |\n| --- | --- | --- |\n| Two | Answer | 3 |'
+    const markdown = '# Mixed\n| Q | A | Notes |\n| --- | --- | --- |\n| One | Answer | 5 |\n\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Two | Answer | 3 |'
     const note = Object.assign(new TFile(), { path: 'Mixed.md', name: 'Mixed.md', basename: 'Mixed', extension: 'md' })
     const app = { vault: { getAbstractFileByPath: () => note, cachedRead: async () => markdown } } as unknown as App
     const loaded = await loadVaultSelections(app, [{ kind: 'file', path: note.path }])

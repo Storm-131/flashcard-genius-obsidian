@@ -1,15 +1,15 @@
 import type { App } from 'obsidian'
 import { TFile } from 'obsidian'
 import { parseDeckMarkdown } from '@flashcard-genius/core'
-import { hasDifficultyColumn, isTableDivider, parseTableCard, tableCells } from '@flashcard-genius/core/markdownTable'
+import { hasDifficultyColumn, isTableDivider, markdownStructuralLines, parseTableCard, tableCells } from '@flashcard-genius/core/markdownTable'
 import type { CardSource } from './vaultLoader'
 
 export class StarPersistenceError extends Error {}
 
 export class StarConflictError extends StarPersistenceError {}
 
-function flattenDocumentCards(markdown: string, fileName: string) {
-  return parseDeckMarkdown(markdown, fileName).topics.flatMap(topic => topic.cards)
+function flattenDocumentCards(markdown: string, fileName: string, onlyRatedTables = false) {
+  return parseDeckMarkdown(markdown, fileName, { onlyRatedTables }).topics.flatMap(topic => topic.cards)
 }
 
 function replaceDifficultyCell(line: string, difficulty: number): string {
@@ -22,7 +22,8 @@ function replaceDifficultyCell(line: string, difficulty: number): string {
 
 function updateDifficultyInMarkdown(markdown: string, source: CardSource, difficulty: number): string {
   const newline = markdown.includes('\r\n') ? '\r\n' : '\n'
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const originalLines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const lines = markdownStructuralLines(originalLines)
   let cardIndex = 0
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -31,6 +32,12 @@ function updateDifficultyInMarkdown(markdown: string, source: CardSource, diffic
     const header = tableCells(lines[index])
     index += 2
 
+    if (source.onlyRatedTables && !hasDifficultyColumn(header)) {
+      while (index < lines.length && lines[index].trim().startsWith('|')) index += 1
+      index -= 1
+      continue
+    }
+
     while (index < lines.length && lines[index].trim().startsWith('|')) {
       const card = parseTableCard(lines[index], header)
       if (card?.question && card.answer) {
@@ -38,8 +45,8 @@ function updateDifficultyInMarkdown(markdown: string, source: CardSource, diffic
           if (!hasDifficultyColumn(header) || tableCells(lines[index]).length < header.length) {
             throw new StarPersistenceError('This card table has no writable final difficulty cell.')
           }
-          lines[index] = replaceDifficultyCell(lines[index], difficulty)
-          return lines.join(newline)
+          originalLines[index] = replaceDifficultyCell(originalLines[index], difficulty)
+          return originalLines.join(newline)
         }
         cardIndex += 1
       }
@@ -72,7 +79,7 @@ export async function persistCardDifficulty(
     throw new StarConflictError('The Markdown file changed outside Flashcard Genius. The deck was reloaded without writing your star change.')
   }
 
-  const cards = flattenDocumentCards(currentContent, abstractFile.name)
+  const cards = flattenDocumentCards(currentContent, abstractFile.name, source.onlyRatedTables)
   const currentCard = cards[source.cardIndex]
   if (currentCard?.hasDifficultyColumn === false) {
     throw new StarPersistenceError('Ratings are disabled for cards without a difficulty column.')

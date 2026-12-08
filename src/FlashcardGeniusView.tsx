@@ -1,14 +1,20 @@
-import { StrictMode } from 'react'
+import { StrictMode, useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Component, ItemView, MarkdownRenderer, Notice, TFile, type App, type TAbstractFile, type WorkspaceLeaf } from 'obsidian'
-import type { Card } from '@flashcard-genius/core'
+import type { Card, MaterializedDecks } from '@flashcard-genius/core'
 import { ImageAssetsProvider, ReadonlyFlashcardApp, type MarkdownRenderContext } from '@flashcard-genius/ui'
 import { VaultImageResolver } from './VaultImageResolver'
+import { createDemoDeck } from './demoDeck'
+import { FinderMath } from './FinderMath'
+import { getDroppedMarkdown } from './vaultDrop'
+import type { HighlightSourceRow } from './sourceRowHighlight'
 import { openMarkdownSourceBesidePlugin } from './cardSource'
 import { persistCardDifficulty, StarConflictError } from './starPersistence'
+import { DEFAULT_SETTINGS, type FlashcardGeniusSettings } from './settings'
 import {
   createEmptyVaultLoadResult,
   loadVaultSelections,
+  withVaultFolders,
   type VaultLoadResult,
   type VaultSelection,
 } from './vaultLoader'
@@ -20,42 +26,64 @@ interface ContentProps {
   error: string | null
   loading: boolean
   onPersistDifficulty: (card: Card, difficulty: number) => Promise<void>
-  onOpenMarkdownSource: (filePath: string) => void
+  onOpenMarkdownSource: (filePath: string, cardId?: string) => void
   onClearDecksFromView: () => void
   markdownContext: MarkdownRenderContext
-  cardSourcePaths: Record<string, string>
+  demo: MaterializedDecks | null
+  showAnswerColumnLabels: boolean
 }
 
-function ViewContent({ data, error, loading, onPersistDifficulty, onOpenMarkdownSource, onClearDecksFromView, markdownContext, cardSourcePaths }: ContentProps) {
-  if (loading && data.cards.length === 0) {
-    return <div className="flashcard-genius-root flashcard-genius-view-message">Loading flashcards…</div>
-  }
-  if (error && data.cards.length === 0) {
-    return <div className="flashcard-genius-root flashcard-genius-view-message">{error}</div>
-  }
+const renderInlineMath = (expression: string) => <FinderMath expression={expression} />
+const imageResolver = new VaultImageResolver()
 
+function ViewContent({
+  data, error, loading, onPersistDifficulty, onOpenMarkdownSource, onClearDecksFromView,
+  markdownContext, demo, showAnswerColumnLabels,
+}: ContentProps) {
+  const hasVaultDecks = data.cards.length > 0
+  const showingDemo = !hasVaultDecks && Boolean(demo) && !loading
+  const displayed = showingDemo ? demo! : data
+  const { cardSourceKeys, cardSourcePaths } = useMemo(() => ({
+    cardSourceKeys: Object.fromEntries(Object.entries(data.cardSources).map(([cardId, source]) => [
+      cardId, JSON.stringify([source.filePath, source.cardIndex, source.question]),
+    ])),
+    cardSourcePaths: Object.fromEntries(Object.entries(data.cardSources).map(([cardId, source]) => [cardId, source.filePath])),
+  }), [data.cardSources])
   return (
-    <ImageAssetsProvider resolver={new VaultImageResolver()}>
-      <ReadonlyFlashcardApp
-        categories={data.categories}
-        decks={data.decks}
-        topics={data.topics}
-        cards={data.cards}
-        cardOrderByDeck={data.cardOrderByDeck}
-        onPersistDifficulty={onPersistDifficulty}
-        onOpenMarkdownSource={onOpenMarkdownSource}
-        cardSourceKeys={Object.fromEntries(Object.entries(data.cardSources).map(([cardId, source]) => [cardId, `${source.cardIndex}:${source.question}`]))}
-        cardSourcePaths={cardSourcePaths}
-        markdownContext={markdownContext}
-        onClearDecksFromView={onClearDecksFromView}
-        onImageDeckActionBlocked={action => {
-          new Notice(action === 'edit'
-            ? 'Edit is not available for image decks.'
-            : 'Stars are not available for image decks.')
-        }}
-        sidebarCollapseBreakpoint={1024}
-      />
-    </ImageAssetsProvider>
+    <div className="flashcard-genius-host-content">
+      {!hasVaultDecks && <div className="flashcard-genius-drop-prompt">
+        {loading ? 'Loading flashcards…' : 'Drop Markdown files from the Obsidian File Explorer here'}
+        {error && <span role="status">{error}</span>}
+      </div>}
+      {(hasVaultDecks || showingDemo) && (
+        <ImageAssetsProvider resolver={imageResolver}>
+          <div className="flashcard-genius-host-app">
+            <ReadonlyFlashcardApp
+              key={showingDemo ? 'demo' : 'vault'}
+              categories={displayed.categories}
+              decks={displayed.decks}
+              topics={displayed.topics}
+              cards={displayed.cards}
+              cardOrderByDeck={displayed.cardOrderByDeck}
+              onPersistDifficulty={showingDemo ? undefined : onPersistDifficulty}
+              onOpenMarkdownSource={showingDemo ? undefined : onOpenMarkdownSource}
+              cardSourceKeys={cardSourceKeys}
+              cardSourcePaths={cardSourcePaths}
+              showAnswerColumnLabels={showAnswerColumnLabels}
+              renderInlineMath={renderInlineMath}
+              markdownContext={markdownContext}
+              onClearDecksFromView={hasVaultDecks ? onClearDecksFromView : undefined}
+              onImageDeckActionBlocked={action => {
+                new Notice(action === 'edit'
+                  ? 'Edit is not available for image decks.'
+                  : 'Stars are not available for image decks.')
+              }}
+              sidebarCollapseBreakpoint={1024}
+            />
+          </div>
+        </ImageAssetsProvider>
+      )}
+    </div>
   )
 }
 
@@ -69,9 +97,23 @@ export class FlashcardGeniusView extends ItemView {
   private modifyTimers = new Map<string, number>()
   private ownWriteTimers = new Map<string, number>()
   private ownWritePaths = new Set<string>()
+  private loadQueue: Promise<void> = Promise.resolve()
+  private demoDeck?: MaterializedDecks
+  private readonly markdownContext: MarkdownRenderContext
 
-  constructor(leaf: WorkspaceLeaf, private readonly obsidianApp: App) {
+  constructor(
+    leaf: WorkspaceLeaf,
+    private readonly obsidianApp: App,
+    private readonly settings: () => FlashcardGeniusSettings = () => DEFAULT_SETTINGS,
+    private readonly highlightSourceRow?: HighlightSourceRow,
+  ) {
     super(leaf)
+    this.markdownContext = {
+      app: obsidianApp,
+      component: this,
+      createComponent: () => new Component(),
+      render: (app, markdown, element, sourcePath, component) => MarkdownRenderer.render(app, markdown, element, sourcePath, component),
+    }
   }
 
   getViewType(): string {
@@ -89,6 +131,28 @@ export class FlashcardGeniusView extends ItemView {
   async onOpen(): Promise<void> {
     this.contentEl.empty()
     this.contentEl.addClass('flashcard-genius-obsidian-host')
+    const clearDrop = () => this.contentEl.classList.remove('is-markdown-drop-target')
+    const acceptDrag = (event: DragEvent) => {
+      if (!getDroppedMarkdown(this.obsidianApp).length) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'link'
+      this.contentEl.classList.add('is-markdown-drop-target')
+    }
+    this.registerDomEvent(this.contentEl, 'dragenter', acceptDrag, true)
+    this.registerDomEvent(this.contentEl, 'dragover', acceptDrag, true)
+    this.registerDomEvent(this.contentEl, 'dragleave', event => {
+      if (!(event.relatedTarget instanceof Node) || !this.contentEl.contains(event.relatedTarget)) clearDrop()
+    })
+    this.registerDomEvent(this.contentEl.ownerDocument, 'dragend', clearDrop)
+    this.registerDomEvent(this.contentEl, 'drop', event => {
+      clearDrop()
+      const selections = getDroppedMarkdown(this.obsidianApp, event.dataTransfer)
+      if (!selections.length) return
+      event.preventDefault()
+      event.stopPropagation()
+      void this.appendSelections(selections)
+    }, true)
     this.registerEvent(this.obsidianApp.vault.on('modify', file => {
       if (file instanceof TFile) this.handleVaultModify(file)
     }))
@@ -112,14 +176,13 @@ export class FlashcardGeniusView extends ItemView {
     return this.initialized
   }
 
+  async refreshSettings(reload: boolean): Promise<void> {
+    if (reload && this.initialized && this.selections.length) await this.enqueueLoad(() => this.reloadSelections())
+    else this.render()
+  }
+
   async showEmpty(): Promise<void> {
-    this.selections = []
-    this.data = createEmptyVaultLoadResult()
-    this.error = null
-    this.loading = false
-    this.initialized = true
-    this.render()
-    this.app.workspace.requestSaveLayout()
+    await this.replaceSelections([])
   }
 
   async openSelection(selection: VaultSelection): Promise<void> {
@@ -127,13 +190,61 @@ export class FlashcardGeniusView extends ItemView {
   }
 
   async appendSelection(selection: VaultSelection): Promise<void> {
-    await this.replaceSelections([...this.selections, selection])
+    await this.appendSelections([selection])
+  }
+
+  private enqueueLoad(load: () => Promise<void>): Promise<void> {
+    const next = this.loadQueue.then(load)
+    this.loadQueue = next.catch(() => {})
+    return next
+  }
+
+  private async appendSelections(selections: VaultSelection[]): Promise<void> {
+    await this.enqueueLoad(async () => {
+      const loadedNotes = new Set(this.data.sourcePaths)
+      const added = this.uniqueSelections(selections).filter(selection => selection.kind === 'folder' || !loadedNotes.has(selection.path))
+      if (!added.length) return
+
+      this.initialized = true
+      this.loading = true
+      this.error = null
+      this.render()
+      try {
+        const loaded = await loadVaultSelections(this.obsidianApp, added, this.settings().onlyRatedTables, this.data)
+        this.selections = this.uniqueSelections([...this.selections, ...added])
+        const decks = [...this.data.decks, ...loaded.decks]
+        this.data = withVaultFolders({
+          ...this.data,
+          decks,
+          topics: [...this.data.topics, ...loaded.topics],
+          cards: [...this.data.cards, ...loaded.cards],
+          cardOrderByDeck: { ...this.data.cardOrderByDeck, ...loaded.cardOrderByDeck },
+          cardSources: { ...this.data.cardSources, ...loaded.cardSources },
+          sourceContents: { ...this.data.sourceContents, ...loaded.sourceContents },
+          sourcePaths: [...this.data.sourcePaths, ...loaded.sourcePaths],
+          skippedFiles: [...new Set([...this.data.skippedFiles, ...loaded.skippedFiles])],
+          sourceLabel: decks.length === 1 ? decks[0].name : 'Flashcard Genius',
+        }, this.selections)
+        if (!loaded.cards.length && added.some(selection => selection.kind === 'file' && !this.data.sourcePaths.includes(selection.path))) {
+          new Notice('No compatible flashcards were found in the added notes.')
+        }
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'The flashcards could not be loaded.'
+        if (this.data.cards.length) new Notice(this.error)
+      } finally {
+        this.loading = false
+        this.render()
+        this.app.workspace.requestSaveLayout()
+      }
+    })
   }
 
   async replaceSelections(selections: VaultSelection[]): Promise<void> {
-    this.selections = this.uniqueSelections(selections)
-    this.initialized = true
-    await this.reloadSelections()
+    await this.enqueueLoad(async () => {
+      this.selections = this.uniqueSelections(selections)
+      this.initialized = true
+      await this.reloadSelections()
+    })
   }
 
   getState(): Record<string, unknown> {
@@ -176,7 +287,7 @@ export class FlashcardGeniusView extends ItemView {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The star rating could not be saved.'
       new Notice(message)
-      if (error instanceof StarConflictError) await this.reloadSelections()
+      if (error instanceof StarConflictError) await this.enqueueLoad(() => this.reloadSelections())
       throw error
     }
   }
@@ -234,7 +345,7 @@ export class FlashcardGeniusView extends ItemView {
     if (oldPath === newPath && !this.data.sourcePaths.includes(oldPath)) return
 
     try {
-      const refreshed = await loadVaultSelections(this.obsidianApp, [{ path: newPath, kind: 'file' }])
+      const refreshed = await loadVaultSelections(this.obsidianApp, [{ path: newPath, kind: 'file' }], this.settings().onlyRatedTables)
       this.mergeDeck(oldPath, newPath, refreshed)
       this.error = null
       this.render()
@@ -249,9 +360,6 @@ export class FlashcardGeniusView extends ItemView {
   private mergeDeck(oldPath: string, newPath: string, refreshed: VaultLoadResult): void {
     const oldDeck = this.data.decks.find(deck => deck.sourceFileName === oldPath)
     const oldDeckId = oldDeck?.id
-    const oldCategoryName = oldDeck?.categoryId
-      ? this.data.categories.find(category => category.id === oldDeck.categoryId)?.name
-      : undefined
     const refreshedDeck = refreshed.decks[0]
     if (!refreshedDeck) {
       this.removeDecks([oldPath])
@@ -264,16 +372,6 @@ export class FlashcardGeniusView extends ItemView {
     const keptOrders = oldDeckId
       ? Object.fromEntries(Object.entries(this.data.cardOrderByDeck).filter(([deckId]) => deckId !== oldDeckId))
       : this.data.cardOrderByDeck
-    const refreshedCategoryName = refreshedDeck.categoryId
-      ? refreshed.categories.find(category => category.id === refreshedDeck.categoryId)?.name
-      : undefined
-    const categoryName = oldCategoryName ?? refreshedCategoryName
-    const existingCategory = categoryName
-      ? this.data.categories.find(category => category.name.toLocaleLowerCase() === categoryName.toLocaleLowerCase())
-      : undefined
-    const refreshedCategory = categoryName && !existingCategory
-      ? refreshed.categories.find(category => category.name.toLocaleLowerCase() === categoryName.toLocaleLowerCase())
-      : undefined
     const refreshedTopics = refreshed.topics.map(topic => ({
       ...topic,
       deckId: oldDeckId ?? topic.deckId,
@@ -286,17 +384,16 @@ export class FlashcardGeniusView extends ItemView {
     const deck = {
       ...refreshedDeck,
       id: oldDeckId ?? refreshedDeck.id,
+      color: oldDeck?.color ?? refreshedDeck.color,
       sourceFileName: newPath,
-      categoryId: existingCategory?.id ?? refreshedCategory?.id ?? null,
     }
     const refreshedSourceEntries = Object.entries(refreshed.cardSources)
     const keptSourceEntries = Object.entries(this.data.cardSources).filter(([, source]) => source.filePath !== oldPath && source.filePath !== newPath)
     const keptContents = Object.fromEntries(Object.entries(this.data.sourceContents).filter(([path]) => path !== oldPath && path !== newPath))
     const keptPaths = this.data.sourcePaths.filter(path => path !== oldPath && path !== newPath)
 
-    this.data = {
+    this.data = withVaultFolders({
       ...this.data,
-      categories: refreshedCategory && !existingCategory ? [...this.data.categories, refreshedCategory] : this.data.categories,
       decks: [...keptDecks, deck],
       topics: [...keptTopics, ...refreshedTopics],
       cards: [...keptCards, ...refreshedCards],
@@ -305,7 +402,7 @@ export class FlashcardGeniusView extends ItemView {
       sourceContents: { ...keptContents, ...refreshed.sourceContents },
       sourcePaths: [...keptPaths, newPath],
       skippedFiles: this.data.skippedFiles.filter(path => path !== oldPath && path !== newPath),
-    }
+    }, this.selections)
   }
 
   private removeDecks(paths: string[]): void {
@@ -313,7 +410,7 @@ export class FlashcardGeniusView extends ItemView {
     const removedDeckIds = new Set(this.data.decks.filter(deck => deck.sourceFileName && pathSet.has(deck.sourceFileName)).map(deck => deck.id))
     if (removedDeckIds.size === 0) return
 
-    this.data = {
+    this.data = withVaultFolders({
       ...this.data,
       decks: this.data.decks.filter(deck => !removedDeckIds.has(deck.id)),
       topics: this.data.topics.filter(topic => !removedDeckIds.has(topic.deckId)),
@@ -322,13 +419,13 @@ export class FlashcardGeniusView extends ItemView {
       cardSources: Object.fromEntries(Object.entries(this.data.cardSources).filter(([, source]) => !pathSet.has(source.filePath))),
       sourceContents: Object.fromEntries(Object.entries(this.data.sourceContents).filter(([path]) => !pathSet.has(path))),
       sourcePaths: this.data.sourcePaths.filter(path => !pathSet.has(path)),
-    }
+    }, this.selections)
     this.render()
   }
 
-  private async openMarkdownSource(filePath: string): Promise<void> {
+  private async openMarkdownSource(filePath: string, cardId?: string): Promise<void> {
     try {
-      await openMarkdownSourceBesidePlugin(this.obsidianApp, this.leaf, filePath)
+      await openMarkdownSourceBesidePlugin(this.obsidianApp, this.leaf, filePath, cardId ? this.data.cardSources[cardId] : undefined, this.data.sourceContents[filePath], this.highlightSourceRow)
     } catch (error) {
       new Notice(error instanceof Error ? error.message : 'The Markdown source could not be opened.')
     }
@@ -340,7 +437,7 @@ export class FlashcardGeniusView extends ItemView {
     this.render()
 
     try {
-      this.data = await loadVaultSelections(this.obsidianApp, this.selections)
+      this.data = await loadVaultSelections(this.obsidianApp, this.selections, this.settings().onlyRatedTables)
     } catch (error) {
       this.data = createEmptyVaultLoadResult()
       this.error = error instanceof Error ? error.message : 'The flashcards could not be loaded.'
@@ -369,15 +466,11 @@ export class FlashcardGeniusView extends ItemView {
           error={this.error}
           loading={this.loading}
           onPersistDifficulty={(card, difficulty) => this.persistDifficulty(card, difficulty)}
-          onOpenMarkdownSource={filePath => { void this.openMarkdownSource(filePath) }}
+          onOpenMarkdownSource={(filePath, cardId) => { void this.openMarkdownSource(filePath, cardId) }}
           onClearDecksFromView={() => { void this.showEmpty() }}
-          markdownContext={{
-            app: this.obsidianApp,
-            component: this,
-            createComponent: () => new Component(),
-            render: (app, markdown, element, sourcePath, component) => MarkdownRenderer.render(app, markdown, element, sourcePath, component),
-          }}
-          cardSourcePaths={Object.fromEntries(Object.entries(this.data.cardSources).map(([cardId, source]) => [cardId, source.filePath]))}
+          markdownContext={this.markdownContext}
+          demo={this.settings().showDemoDeck && !this.data.cards.length && !this.loading ? this.demoDeck ??= createDemoDeck() : null}
+          showAnswerColumnLabels={this.settings().showAnswerColumnLabels}
         />
       </StrictMode>,
     )

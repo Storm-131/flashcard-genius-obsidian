@@ -16,7 +16,7 @@ function createVault(markdown: string) {
 
 describe('positional difficulty persistence', () => {
   it.each([' |', ''])('changes only the final cell and preserves images, answers and line endings (ending %j)', ending => {
-    const markdown = ['# Birds', '| Image | Name | Species | Rating |', '| --- | --- | --- | --- |',
+    const markdown = ['# Birds', '| Image | Name | Species | ⭐ |', '| --- | --- | --- | --- |',
       '|    |    |    |    |', `| ![[bird.webp\\|100]] | **Bird** | $A|B$ | 1${ending}`].join('\r\n')
     const { app, source, modify } = createVault(markdown)
     const expected = markdown.replace(/1( \|)?$/, '5$1')
@@ -27,7 +27,7 @@ describe('positional difficulty persistence', () => {
   })
 
   it('keeps card indices aligned across multiple tables and empty answer cells', async () => {
-    const markdown = '# Deck\n| Q | A | Detail | Rating |\n| --- | --- | --- | --- |\n| One | Answer | | 1 |\n| | | | |\n\n## Second\n| Q | A | Rating |\n| --- | --- | --- |\n| Two | Answer | 2 |'
+    const markdown = '# Deck\n| Q | A | Detail | ⭐ |\n| --- | --- | --- | --- |\n| One | Answer | | 1 |\n| | | | |\n\n## Second\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Two | Answer | 2 |'
     const { app, modify } = createVault(markdown)
     const source = { filePath: 'birds.md', cardIndex: 1, ...parseDeckMarkdown(markdown).topics[1].cards[0] }
     const updated = await persistCardDifficulty(app, source, markdown, 4)
@@ -40,7 +40,7 @@ describe('positional difficulty persistence', () => {
     '# Deck\n| Q | A | Detail |\n| --- | --- | --- |\n| Question | Answer | Important |',
     '# Deck\n| Q | A | Number |\n| --- | --- | --- |\n| Question | Answer | 5 |',
     '# Deck\n| Q | A | Detail | More |\n| --- | --- | --- | --- |\n| Question | Answer | More text | 3 |',
-    '# Deck\n| Q | A | Rating |\n| --- | --- | --- |\n| Question | Answer |',
+    '# Deck\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Question | Answer |',
   ])('does not overwrite an answer when the difficulty cell is absent', async markdown => {
     const { app, source, modify } = createVault(markdown)
     await expect(persistCardDifficulty(app, source, markdown, 3)).rejects.toBeInstanceOf(StarPersistenceError)
@@ -56,7 +56,7 @@ describe('positional difficulty persistence', () => {
   })
 
   it('updates only the rated card in mixed tables under the same topic', async () => {
-    const markdown = '# Deck\n| Q | A | Notes |\n| --- | --- | --- |\n| One | Answer | 5 |\n\n| Q | A | Stars |\n| --- | --- | --- |\n| Two | Answer | 2 |\n\n| Q | A |\n| --- | --- |\n| Three | Answer |'
+    const markdown = '# Deck\n| Q | A | Notes |\n| --- | --- | --- |\n| One | Answer | 5 |\n\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Two | Answer | 2 |\n\n| Q | A |\n| --- | --- |\n| Three | Answer |'
     const { app, modify } = createVault(markdown)
     const source = { filePath: 'birds.md', cardIndex: 1, ...parseDeckMarkdown(markdown).topics[0].cards[1] }
     const updated = await persistCardDifficulty(app, source, markdown, 4)
@@ -64,7 +64,7 @@ describe('positional difficulty persistence', () => {
     expect(modify).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['⭐', '⭐️', '★', '*', 'Sterne', 'Stars', 'Schwierigkeit', 'Difficulty', 'Rating'])(
+  it.each(['⭐', '⭐️', '*'])(
     'persists ratings for the recognised header %s', async header => {
       const markdown = `# Deck\n| Q | A | ${header} |\n| --- | --- | --- |\n| Question | Answer | 1 |`
       const { app, source } = createVault(markdown)
@@ -73,7 +73,7 @@ describe('positional difficulty persistence', () => {
   )
 
   it('refuses to overwrite externally changed Markdown', async () => {
-    const markdown = '# Deck\n| Q | A | Stars |\n| --- | --- | --- |\n| Question | Answer | 1 |'
+    const markdown = '# Deck\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Question | Answer | 1 |'
     const { app, source, modify } = createVault(markdown)
     await expect(persistCardDifficulty(app, source, `${markdown}\n`, 3)).rejects.toBeInstanceOf(StarConflictError)
     expect(modify).not.toHaveBeenCalled()

@@ -11,10 +11,12 @@ export interface DeckDocumentCard {
   /** False disables ratings for sources without a final difficulty header. Omitted on older in-memory cards. */
   hasDifficultyColumn?: boolean
   answerParts?: CardAnswerPart[]
+  answerColumnLabels?: string[]
 }
 
 export interface DeckDocumentTopic {
   name: string
+  level?: number
   cards: DeckDocumentCard[]
 }
 

@@ -4,7 +4,7 @@ import { cardReferenceName } from './cardLabels'
 
 describe('explorer card names', () => {
   it.each(['![[app://vault/Sperber.webp|100]]', '![Sperber](app://vault/Sperber.webp)'])('uses the second column for image question %s', question => {
-    const card = parseDeckMarkdown(`# Birds\n| Image | Name | Species | Rating |\n| --- | --- | --- | --- |\n| ${question} | **Sperber** | *Accipiter nisus* | 2 |`).topics[0].cards[0]
+    const card = parseDeckMarkdown(`# Birds\n| Image | Name | Species | ⭐ |\n| --- | --- | --- | --- |\n| ${question} | **Sperber** | *Accipiter nisus* | 2 |`).topics[0].cards[0]
     expect(cardReferenceName({ ...card, id: 'card', deckId: 'deck', tags: [] })).toBe('Sperber')
     expect(card.question).toBe(question)
     expect(card.answer).toBe('**Sperber**\n\n*Accipiter nisus*')

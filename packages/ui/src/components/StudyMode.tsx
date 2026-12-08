@@ -1,7 +1,10 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
+  useLayoutEffect,
+  useId,
   useRef,
   useState,
   type CSSProperties,
@@ -9,15 +12,15 @@ import {
 import DifficultyStars from "./DifficultyStars"
 import StarsToggleButton from "./StarsToggleButton"
 import MarkdownContent from "./MarkdownContent"
-import CardAnswer from "./CardAnswer"
+import CardAnswer, { AnswerAsQuestion, AnswerColumnLabels } from "./CardAnswer"
 import CardQuestion from "./CardQuestion"
 import useFitAnswerText from "./useFitAnswerText"
 import useCardNavigation from "./useCardNavigation"
+import DeferredGridCard, { deferredGridThreshold } from "./DeferredGridCard"
 import CardFontSizeControl, { useCardFontSize } from "./CardFontSizeControl"
 import useCardColumns, { type CardColumns } from "./useCardColumns"
 import {
   extractMarkdownImages,
-  stripMarkdownImages,
 } from "../images/markdownImages"
 import type { Card, Deck, DeckTopic } from "../types"
 import type { MarkdownRenderContext } from "../markdownRenderer"
@@ -25,11 +28,12 @@ import type { MarkdownRenderContext } from "../markdownRenderer"
 interface Props {
   cards: Card[]
   deck: Deck | null
+  scopeLabel?: string
   decks: Deck[]
   topics: DeckTopic[]
   cardOrderByDeck: Record<string, string[]>
   selectedCardId?: string | null
-  onSelectCard?: (id: string) => void
+  onSelectCard?: (id: string | null) => void
   cardColumns?: CardColumns
   onCardColumnsChange?: (value: CardColumns) => void
   onExit: () => void
@@ -43,6 +47,10 @@ interface Props {
   onImageDeckActionBlocked?: (action: "edit" | "stars") => void
   markdownContext?: MarkdownRenderContext
   cardSourcePaths?: Record<string, string>
+}
+
+function supportsStudyRating(card: Card): boolean {
+  return card.hasDifficultyColumn === true || !extractMarkdownImages(card.answer).length
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -63,6 +71,7 @@ function isImageControlTarget(target: EventTarget | null): boolean {
 
 export function StudyCard({
   card,
+  reverse = false,
   isFlipped,
   isSelected = false,
   onClick,
@@ -77,6 +86,7 @@ export function StudyCard({
   sourcePath = "",
 }: {
   card: Card
+  reverse?: boolean
   isFlipped: boolean
   isSelected?: boolean
   onClick: () => void
@@ -90,16 +100,33 @@ export function StudyCard({
   markdownContext?: MarkdownRenderContext
   sourcePath?: string
 }) {
-  const images = extractMarkdownImages(card.answer)
-  const questionImages = extractMarkdownImages(card.question)
-  const questionHasImage = questionImages.length > 0
-  const questionHeading = questionHasImage
-    ? stripMarkdownImages(card.question)
-    : card.question
-  const usesImageAsQuestion = Boolean(card.imageAsQuestion && images.length > 0)
-  const isImageQuestion = questionHasImage || usesImageAsQuestion
-  const answerContent = usesImageAsQuestion ? questionHeading : card.answer
-  const { ref: typographyRef, overflow: questionOverflow } = useFitAnswerText(card.question, !isImageQuestion, fontScale, "question")
+  const cardLabelId = useId()
+  const studyImage = card.imageAsQuestion ? extractMarkdownImages(card.answer)[0]?.raw : undefined
+  const forwardQuestion = studyImage ?? card.question
+  const forwardAnswer = studyImage ? card.question : card.answer
+  const questionContent = reverse ? forwardAnswer : forwardQuestion
+  const answerContent = reverse ? forwardQuestion : forwardAnswer
+  const questionImages = extractMarkdownImages(questionContent)
+  const isImageQuestion = questionImages.length > 0
+  const showAnswerSectionsOnFront = reverse && !studyImage
+  const showLabels = useContext(AnswerColumnLabels)
+  const singleColumnIndex = card.answerParts?.find(part => part.content === questionContent)?.columnIndex ?? 0
+  const hasVisibleLabel = showAnswerSectionsOnFront && showLabels && Boolean(card.answerColumnLabels?.[singleColumnIndex])
+  const mixedImageQuestion = isImageQuestion && (
+    hasVisibleLabel || questionImages.length > 1 ||
+    questionContent.trim() !== questionImages[0].raw
+  )
+  const { ref: typographyRef, overflow: questionOverflow } = useFitAnswerText(
+    questionContent, !isImageQuestion || mixedImageQuestion, fontScale, mixedImageQuestion ? "mixed-question" : "question",
+  )
+  const questionSections = showAnswerSectionsOnFront
+    ? <AnswerAsQuestion card={card} markdownContext={markdownContext} sourcePath={sourcePath} />
+    : undefined
+  const textQuestion = (
+    <CardQuestion content={questionContent} overflow={questionOverflow} markdownContext={markdownContext} sourcePath={sourcePath}>
+      {questionSections}
+    </CardQuestion>
+  )
 
   return (
     <div
@@ -108,6 +135,7 @@ export function StudyCard({
       aria-current={isSelected ? "true" : undefined}
       data-card-kind={isImageQuestion ? "image" : "text"}
       data-card-id={card.id}
+      data-study-direction={reverse ? "reverse" : "forward"}
       onPointerDown={(event) => {
         if (isImageControlTarget(event.target)) event.stopPropagation()
       }}
@@ -122,18 +150,15 @@ export function StudyCard({
       }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
-        if (event.key === "Enter") {
+        if (event.key === "Enter" && !event.repeat) {
           event.preventDefault()
           onClick()
         }
       }}
       role="button"
       tabIndex={0}
-      aria-label={
-        isFlipped
-          ? "Answer visible; select and flip card back"
-          : "Question visible; select and reveal answer"
-      }
+      aria-pressed={isFlipped}
+      aria-labelledby={cardLabelId}
       style={
         {
           height: squareCards ? "auto" : `${cardHeight}px`,
@@ -142,8 +167,8 @@ export function StudyCard({
           "--card-font-scale": fontScale,
         } as CSSProperties
       }
-      title="Click to select and flip; Space also flips the selected card"
     >
+      <span className="study-card-accessible-name" id={cardLabelId}>{isFlipped ? "Answer" : "Question"}</span>
       <div className={`flip-card-inner${isFlipped ? " is-flipped" : ""}`}>
         {/* Front — Question */}
         <div
@@ -171,7 +196,7 @@ export function StudyCard({
               marginBottom: "8px",
             }}
           >
-            {usesImageAsQuestion ? "Image question" : "Question"}
+            {studyImage && !reverse ? "Image question" : "Question"}
           </div>
           <div
             className="card-content-viewport"
@@ -183,74 +208,21 @@ export function StudyCard({
               paddingRight: "3px",
               display: "flex",
               flexDirection: "column",
-              justifyContent: isImageQuestion ? "center" : undefined,
+              justifyContent: isImageQuestion && !mixedImageQuestion ? "center" : undefined,
             }}
           >
             <div
-              className={isImageQuestion ? "study-image-question" : "study-text-question"}
-              style={{
-                marginBottom: "4px",
-                flex: usesImageAsQuestion ? 1 : undefined,
-                minHeight: usesImageAsQuestion ? 0 : undefined,
-                display: usesImageAsQuestion ? "flex" : undefined,
-                flexDirection: usesImageAsQuestion ? "column" : undefined,
-              }}
+              className={mixedImageQuestion ? "study-mixed-question" : isImageQuestion ? "study-image-question" : "study-text-question"}
+              data-fit-question={mixedImageQuestion ? '' : undefined}
             >
-              {!isImageQuestion ? <CardQuestion content={card.question} overflow={questionOverflow} markdownContext={markdownContext} sourcePath={sourcePath} /> : <MarkdownContent
-                content={usesImageAsQuestion ? images[0].raw : card.question}
-                allowImages
-                markdownContext={markdownContext}
-                sourcePath={sourcePath}
-                className={
-                  isImageQuestion
-                    ? "image-question-content"
-                    : "study-text-content"
-                }
-                style={{
-                  flex: usesImageAsQuestion ? 1 : undefined,
-                  height: usesImageAsQuestion ? "100%" : undefined,
-                  minHeight: usesImageAsQuestion ? 0 : undefined,
-                  display: usesImageAsQuestion ? "flex" : undefined,
-                  flexDirection: usesImageAsQuestion ? "column" : undefined,
-                  justifyContent: usesImageAsQuestion ? "center" : undefined,
-                  alignItems: usesImageAsQuestion ? "center" : undefined,
-                  fontSize: `calc(${13.5 * fontScale}px * var(--card-text-base-scale, 1.125))`,
-                  fontWeight: 500,
-                  color: "#111110",
-                  lineHeight: "1.5",
-                }}
-              />}
+              {!isImageQuestion ? textQuestion : (mixedImageQuestion ? questionSections : undefined) ?? (
+                <MarkdownContent content={questionContent} markdownContext={markdownContext} sourcePath={sourcePath}
+                  className={mixedImageQuestion ? undefined : "image-question-content"} />
+              )}
+
             </div>
           </div>
-          <div
-            style={{
-              marginTop: "12px",
-              fontSize: "calc(10.5px * var(--app-ui-font-scale, 1.125))",
-              color: "#C8C4B8",
-              display: "flex",
-              alignItems: "center",
-              gap: "4px",
-            }}
-          >
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-              <path
-                d="M5 2v3l2 2"
-                stroke="currentColor"
-                strokeWidth="1.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle
-                cx="5"
-                cy="5"
-                r="4"
-                stroke="currentColor"
-                strokeWidth="1.2"
-              />
-            </svg>
-            Click or Space to reveal
-          </div>
-          {showStars && images.length === 0 && (
+          {showStars && supportsStudyRating(card) && (
             <DifficultyStars
               value={card.difficulty ?? 0}
               onChange={onDifficultyChange}
@@ -277,13 +249,11 @@ export function StudyCard({
             boxShadow: "0 2px 10px rgba(79,70,229,0.25)",
           }}
         >
-          {questionHeading && !isImageQuestion && (
-            <div className="card-heading">
-              <CardQuestion content={questionHeading} overflow={questionOverflow} markdownContext={markdownContext} sourcePath={sourcePath} />
-            </div>
-          )}
-          {questionHeading && !questionHasImage && !usesImageAsQuestion && (
-            <div className="study-answer-divider" aria-hidden="true" />
+          {questionContent && !isImageQuestion && (
+            <>
+              <div className="card-heading">{textQuestion}</div>
+              <div className="study-answer-divider" aria-hidden="true" />
+            </>
           )}
           <div
             className="card-content-viewport"
@@ -297,35 +267,17 @@ export function StudyCard({
               flexDirection: "column",
             }}
           >
-            {isImageQuestion || images.length === 0 ? (
-              <CardAnswer
-                card={card}
-                content={answerContent}
-                imageQuestion={isImageQuestion}
-                fontScale={fontScale}
-                markdownContext={markdownContext}
-                sourcePath={sourcePath}
-              />
-            ) : (
-              <MarkdownContent
-                content={answerContent}
-                markdownContext={markdownContext}
-                sourcePath={sourcePath}
-                className={images.length > 0 ? "card-image-content" : undefined}
-                style={{
-                  flex: images.length > 0 ? 1 : undefined,
-                  height: images.length > 0 ? "100%" : undefined,
-                  minHeight: images.length > 0 ? 0 : undefined,
-                  display: images.length > 0 ? "flex" : undefined,
-                  flexDirection: images.length > 0 ? "column" : undefined,
-                  fontSize: "var(--card-text-font-size)",
-                  color: "#FFFFFF",
-                  lineHeight: "1.5",
-                }}
-              />
-            )}
+            <CardAnswer
+              card={card}
+              content={answerContent}
+              useSourceColumns={!reverse && !studyImage}
+              imageQuestion={isImageQuestion}
+              fontScale={fontScale}
+              markdownContext={markdownContext}
+              sourcePath={sourcePath}
+            />
           </div>
-          {showStars && images.length === 0 && (
+          {showStars && supportsStudyRating(card) && (
             <DifficultyStars
               value={card.difficulty ?? 0}
               onChange={onDifficultyChange}
@@ -343,6 +295,7 @@ export function StudyCard({
 export default function StudyMode({
   cards,
   deck,
+  scopeLabel,
   decks,
   topics,
   cardOrderByDeck,
@@ -361,10 +314,8 @@ export default function StudyMode({
   markdownContext,
   cardSourcePaths,
 }: Props) {
-  const hasImageCards = useMemo(
-    () => cards.some((card) => extractMarkdownImages(card.answer).length > 0),
-    [cards],
-  )
+  const [reverse, setReverse] = useState(false)
+  const hasImageCards = cards.length > 0 && cards.every(card => !supportsStudyRating(card))
   const handleStarsToggle = () => {
     if (hasImageCards) {
       onImageDeckActionBlocked?.("stars")
@@ -374,18 +325,19 @@ export default function StudyMode({
   }
   const editOrderedIds = useMemo(() => {
     const deckPositions = new Map(decks.map((item, index) => [item.id, index]))
+    const positionsByDeck = new Map(Object.entries(cardOrderByDeck).map(([id, order]) =>
+      [id, new Map(order.map((cardId, index) => [cardId, index]))],
+    ))
     return [...cards]
       .sort((a, b) => {
         const deckDifference =
           (deckPositions.get(a.deckId) ?? Number.MAX_SAFE_INTEGER) -
           (deckPositions.get(b.deckId) ?? Number.MAX_SAFE_INTEGER)
         if (deckDifference !== 0) return deckDifference
-        const positions = new Map(
-          (cardOrderByDeck[a.deckId] ?? []).map((id, index) => [id, index]),
-        )
+        const positions = positionsByDeck.get(a.deckId)
         return (
-          (positions.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
-          (positions.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+          (positions?.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+          (positions?.get(b.id) ?? Number.MAX_SAFE_INTEGER)
         )
       })
       .map((card) => card.id)
@@ -394,6 +346,10 @@ export default function StudyMode({
     cards.map((c) => c.id),
   )
   const [flippedIds, setFlippedIds] = useState<Set<string>>(new Set())
+  const gridViewportRef = useRef<HTMLDivElement>(null)
+  const scrollAnchor = useRef<{ id: string; offset: number; focusId?: string } | null>(null)
+  const skipNextSelectionScroll = useRef(false)
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set())
   const [orderStatus, setOrderStatus] =
     useState<"edit-order" | "difficulty-asc" | "difficulty-desc" | "shuffled" | "revealed-last">(
       "edit-order",
@@ -411,7 +367,7 @@ export default function StudyMode({
   const toolbarRef = useRef<HTMLDivElement>(null)
   const toolbarTitleRef = useRef<HTMLHeadingElement>(null)
   const toolbarActionsRef = useRef<HTMLDivElement>(null)
-  const toolbarActionsWidthRef = useRef(450)
+  const toolbarActionsWidthRef = useRef(570)
   const overflowMenuRef = useRef<HTMLDivElement>(null)
   const [toolbarStacked, setToolbarStacked] = useState(false)
   const [toolbarOverflowLevel, setToolbarOverflowLevel] = useState(0)
@@ -492,7 +448,7 @@ export default function StudyMode({
     const observer = new ResizeObserver(measureToolbar)
     observer.observe(toolbar)
     return () => observer.disconnect()
-  }, [cards.length, deck?.name, viewportWidth])
+  }, [cards.length, deck?.name, scopeLabel, viewportWidth])
 
   useEffect(() => {
     if (!overflowMenuOpen) return
@@ -522,11 +478,7 @@ export default function StudyMode({
   const editOrderSignature = editOrderedIds.join("|")
 
   useEffect(() => {
-    const nextIds = new Set(editOrderedIds)
     setOrderedIds(editOrderedIds)
-    setFlippedIds(
-      (previous) => new Set([...previous].filter((id) => nextIds.has(id))),
-    )
     setOrderStatus("edit-order")
   }, [cardIdSignature, editOrderSignature])
 
@@ -536,22 +488,75 @@ export default function StudyMode({
   )
 
   const orderedCards = useMemo(
-    () => orderedIds.map((id) => cardMap[id]).filter(Boolean),
-    [orderedIds, cardMap],
+    () => orderedIds.filter(id => !hiddenIds.has(id)).map((id) => cardMap[id]).filter(Boolean),
+    [orderedIds, cardMap, hiddenIds],
   )
 
+  useEffect(() => {
+    if (selectedCardId && hiddenIds.has(selectedCardId)) onSelectCard?.(orderedCards[0]?.id ?? null)
+  }, [selectedCardId, hiddenIds, orderedCards, onSelectCard])
+
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current
+    const viewport = gridViewportRef.current
+    scrollAnchor.current = null
+    if (!anchor || !viewport) return
+    const cards = Array.from(viewport.querySelectorAll<HTMLElement>('[data-card-id]'))
+    const card = cards.find(element => element.dataset.cardId === anchor.id)
+    if (!card) return
+    viewport.scrollTop += card.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.offset
+    if (anchor.focusId) cards.find(element => element.dataset.cardId === anchor.focusId)?.focus({ preventScroll: true })
+  }, [hiddenIds])
+
   const handleFlip = useCallback((id: string) => {
-    setFlippedIds((prev) => {
-      const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
+    setFlippedIds(current => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
       return next
     })
   }, [])
 
-  const handleReset = () => {
-    setOrderedIds(editOrderedIds)
+  const clearReveals = () => {
     setFlippedIds(new Set())
+    setHiddenIds(new Set())
+  }
+
+  const handleReset = () => {
+    clearReveals()
+    setOrderedIds(editOrderedIds)
     setOrderStatus("edit-order")
+  }
+
+  const revealableIds = new Set(orderedCards.filter(card => flippedIds.has(card.id)).map(card => card.id))
+
+  const handleHideRevealed = () => {
+    if (!revealableIds.size) return
+    const selectionIndex = orderedCards.findIndex(card => card.id === selectedCardId)
+    const selectionHidden = selectedCardId != null && revealableIds.has(selectedCardId)
+    const nextCard = selectionHidden
+      ? orderedCards.slice(selectionIndex + 1).find(card => !revealableIds.has(card.id)) ??
+        orderedCards.slice(0, selectionIndex).reverse().find(card => !revealableIds.has(card.id))
+      : undefined
+    const viewport = gridViewportRef.current
+    if (viewport) {
+      const top = viewport.getBoundingClientRect().top
+      const elements = Array.from(viewport.querySelectorAll<HTMLElement>('[data-card-id]'))
+      const bottom = viewport.getBoundingClientRect().bottom
+      const survives = (element: HTMLElement) => !revealableIds.has(element.dataset.cardId ?? '')
+      const anchor = elements.find(element => {
+        if (!survives(element)) return false
+        const bounds = element.getBoundingClientRect()
+        return bounds.bottom > top && bounds.top < bottom
+      })
+      const target = anchor ?? elements.find(survives)
+      const focusId = selectionHidden ? nextCard?.id : selectedCardId ?? undefined
+      if (target?.dataset.cardId) {
+        scrollAnchor.current = { id: target.dataset.cardId, offset: anchor ? target.getBoundingClientRect().top - top : 0, focusId }
+        skipNextSelectionScroll.current = !selectionHidden
+      }
+    }
+    if (selectionHidden) onSelectCard?.(nextCard?.id ?? null)
+    setHiddenIds(current => new Set([...current, ...revealableIds]))
   }
 
   const handleOrderChange = (value: typeof orderStatus) => {
@@ -581,25 +586,31 @@ export default function StudyMode({
 
   const editOrderGroups = useMemo(() => {
     if (orderStatus !== "edit-order") return []
-    const cardMapById = new Map(orderedCards.map((card) => [card.id, card]))
-    const activeDecks = decks.filter((item) =>
-      orderedCards.some((card) => card.deckId === item.id),
-    )
+    const cardsByDeck = new Map<string, Card[]>()
+    for (const card of orderedCards) {
+      const group = cardsByDeck.get(card.deckId)
+      if (group) group.push(card)
+      else cardsByDeck.set(card.deckId, [card])
+    }
+    const activeDecks = decks.filter(deck => cardsByDeck.has(deck.id))
     const includeDeckName = activeDecks.length > 1
 
     return activeDecks.flatMap((activeDeck) => {
-      const deckCards = orderedIds
-        .map((id) => cardMapById.get(id))
-        .filter((card): card is Card =>
-          Boolean(card && card.deckId === activeDeck.id),
-        )
+      const deckCards = cardsByDeck.get(activeDeck.id) ?? []
+      const cardsByTopic = new Map<string, Card[]>()
+      for (const card of deckCards) {
+        if (!card.topicId) continue
+        const group = cardsByTopic.get(card.topicId)
+        if (group) group.push(card)
+        else cardsByTopic.set(card.topicId, [card])
+      }
       const deckTopics = topics.filter(
         (topic) => topic.deckId === activeDeck.id,
       )
       const topicGroups = deckTopics
         .map((topic) => ({
           topic,
-          cards: deckCards.filter((card) => card.topicId === topic.id),
+          cards: cardsByTopic.get(topic.id) ?? [],
         }))
         .filter((group) => group.cards.length > 0)
         .map((group) => ({
@@ -628,10 +639,11 @@ export default function StudyMode({
           : []),
       ]
     })
-  }, [decks, orderedCards, orderedIds, orderStatus, topics])
+  }, [decks, orderedCards, orderStatus, topics])
 
-  const revealed = flippedIds.size
-  const total = orderedCards.length
+  const revealed = cards.filter(card => flippedIds.has(card.id)).length
+  const hiddenCount = cards.filter(card => hiddenIds.has(card.id)).length
+  const total = cards.length
   const progress = total > 0 ? (revealed / total) * 100 : 0
   const scaledCardHeight = cardHeight
   const responsiveMaxCards =
@@ -656,8 +668,9 @@ export default function StudyMode({
     selectedCardId,
     onSelectCard,
     onFlip: handleFlip,
+    skipNextSelectionScroll,
     onRate: (card, value) => {
-      if (card.hasDifficultyColumn !== false && !extractMarkdownImages(card.answer).length && (!immutable || allowDifficultyChanges)) {
+      if (card.hasDifficultyColumn !== false && supportsStudyRating(card) && (!immutable || allowDifficultyChanges)) {
         onDifficultyChange(card.id, value)
       }
     },
@@ -700,7 +713,19 @@ export default function StudyMode({
         }}
       >
         {revealed}/{total} revealed
+        {hiddenCount > 0 && ` · ${hiddenCount} hidden`}
       </span>
+    </div>
+  )
+
+  const studyOptions = (compact: boolean) => (
+    <div className={`study-session-controls${compact ? ' is-compact' : ''}`}>
+      <button className="study-command" type="button" aria-pressed={reverse} onClick={() => {
+        clearReveals()
+        setReverse(value => !value)
+      }}>Flip Cards</button>
+      <button className="study-command" type="button" disabled={!revealableIds.size}
+        data-ready={revealableIds.size > 0} onClick={handleHideRevealed}>Hide Revealed</button>
     </div>
   )
 
@@ -746,10 +771,10 @@ export default function StudyMode({
                 textOverflow: "ellipsis",
               }}
             >
-              {deck ? deck.name : "All Decks"} — Study Mode
+              {scopeLabel ?? deck?.name ?? "All Decks"} — Study Mode
             </h2>
           </div>
-          {!toolbarStacked && progressIndicator}
+          {progressIndicator}
         </div>
 
         {/* Controls */}
@@ -763,28 +788,9 @@ export default function StudyMode({
             flexShrink: 0,
           }}
         >
+          {!toolbarStacked && studyOptions(true)}
           {toolbarOverflowLevel < 2 && (
-            <button
-              className="study-reset-button"
-              onClick={handleReset}
-              onMouseEnter={(event) => event.currentTarget.classList.add("is-hovered")}
-              onMouseLeave={(event) => event.currentTarget.classList.remove("is-hovered")}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "5px",
-                padding: "5px 12px",
-                height: "32px",
-                borderRadius: "6px",
-                border: "1px solid #E2DED4",
-                color: "#6B6560",
-                fontSize: "calc(12px * var(--app-ui-font-scale, 1.125))",
-                fontWeight: 500,
-                cursor: "pointer",
-                transition: "all 0.15s",
-                fontFamily: "inherit",
-              }}
-            >
+            <button type="button" className="study-command" onClick={handleReset}>
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
                 <path d="M2 6.5A4.5 4.5 0 1 1 6.5 11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                 <path d="M2 4v3h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
@@ -869,24 +875,7 @@ export default function StudyMode({
           )}
 
           {toolbarOverflowLevel < 5 && (
-            <button
-              type="button"
-              onClick={onEditSource}
-              disabled={!onEditSource}
-              title={onEditSource ? "Open Markdown source beside Flashcard Genius" : "Select a card with an unambiguous Markdown source"}
-              style={{
-                height: "30px",
-                padding: "0 10px",
-                borderRadius: "6px",
-                border: "1px solid #E2DED4",
-                background: "#FAFAF8",
-                color: "#6B6560",
-                opacity: onEditSource ? 1 : 0.5,
-                cursor: "pointer",
-                fontFamily: "inherit",
-                fontSize: "calc(12px * var(--app-ui-font-scale, 1.125))",
-              }}
-            >
+            <button type="button" className="study-command" onClick={onEditSource} disabled={!onEditSource}>
               Edit
             </button>
           )}
@@ -1147,6 +1136,7 @@ export default function StudyMode({
                   gap: "8px",
                 }}
               >
+                {studyOptions(false)}
                 {toolbarOverflowLevel >= 3 && (
                   <div
                     style={{
@@ -1309,23 +1299,7 @@ export default function StudyMode({
                   />
                 )}
                 {toolbarOverflowLevel >= 5 && (
-                  <button
-                    type="button"
-                    onClick={onEditSource}
-                    disabled={!onEditSource}
-                    title={onEditSource ? "Open Markdown source beside Flashcard Genius" : "Select a card with an unambiguous Markdown source"}
-                    style={{
-                      height: "30px",
-                      borderRadius: "6px",
-                      border: "1px solid #E2DED4",
-                      background: "#FAFAF8",
-                      color: "#6B6560",
-                      opacity: onEditSource ? 1 : 0.5,
-                      cursor: "pointer",
-                      fontFamily: "inherit",
-                      fontSize: "calc(12px * var(--app-ui-font-scale, 1.125))",
-                    }}
-                  >
+                  <button type="button" className="study-command" onClick={onEditSource} disabled={!onEditSource}>
                     Edit
                   </button>
                 )}
@@ -1397,20 +1371,7 @@ export default function StudyMode({
                   </div>
                 )}
                 {toolbarOverflowLevel >= 2 && (
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    style={{
-                      height: "30px",
-                      borderRadius: "6px",
-                      border: "1px solid #E2DED4",
-                      background: "#FAFAF8",
-                      color: "#6B6560",
-                      cursor: "pointer",
-                      fontFamily: "inherit",
-                      fontSize: "calc(12px * var(--app-ui-font-scale, 1.125))",
-                    }}
-                  >
+                  <button type="button" className="study-command" onClick={handleReset}>
                     Reset
                   </button>
                 )}
@@ -1420,97 +1381,19 @@ export default function StudyMode({
         )}
       </div>
 
-      {/* Instruction banner */}
-      {revealed === 0 && total > 0 && (
-        <div
-          style={{
-            margin: "16px 20px 0",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            background: "var(--app-accent-soft, #EEF2FF)",
-            border:
-              "1px solid color-mix(in srgb, var(--app-accent, #4F46E5) 28%, #FFFFFF)",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            flexShrink: 0,
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <circle
-              cx="7"
-              cy="7"
-              r="5.5"
-              stroke="var(--app-accent, #4F46E5)"
-              strokeWidth="1.3"
-            />
-            <line
-              x1="7"
-              y1="5"
-              x2="7"
-              y2="7.5"
-              stroke="var(--app-accent, #4F46E5)"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-            />
-            <circle cx="7" cy="9.5" r="0.6" fill="var(--app-accent, #4F46E5)" />
-          </svg>
-          <span
-            style={{
-              fontSize: "calc(12.5px * var(--app-ui-font-scale, 1.125))",
-              color: "var(--app-accent-strong, #4338CA)",
-            }}
-          >
-            Click a card to select it and reveal its answer. Space flips the selected card; arrow keys navigate.
-          </span>
-        </div>
-      )}
-
-      {/* All revealed celebration */}
-      {revealed === total && total > 0 && (
-        <div
-          style={{
-            margin: "16px 20px 0",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            background: "#F0FDF4",
-            border: "1px solid #86EFAC",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            flexShrink: 0,
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <circle cx="7" cy="7" r="5.5" stroke="#16A34A" strokeWidth="1.3" />
-            <path
-              d="M4.5 7L6.5 9L9.5 5"
-              stroke="#16A34A"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span
-            style={{
-              fontSize: "calc(12.5px * var(--app-ui-font-scale, 1.125))",
-              color: "#15803D",
-            }}
-          >
-            All {total} cards revealed! Great work — reset or shuffle to study
-            again.
-          </span>
-        </div>
-      )}
-
       {/* Card grid */}
       <div
+        ref={gridViewportRef}
+        className="flashcard-card-grid-viewport"
         style={{
+          minHeight: 0,
+          overflowAnchor: "none",
           flex: 1,
           overflowY: "auto",
           padding: "16px 20px 20px",
         }}
       >
+        {total > 0 && !orderedCards.length && <p className="study-empty-result">All cards hidden. Use Reset to show them again.</p>}
         <div
           style={{
             display: "grid",
@@ -1543,9 +1426,11 @@ export default function StudyMode({
                 ]
               : []),
             ...group.cards.map((card) => (
+              <DeferredGridCard key={card.id} id={card.id} selected={selectedCardId === card.id}
+                defer={cards.length >= deferredGridThreshold} square={squareCards} height={scaledCardHeight}>
               <StudyCard
-                key={card.id}
                 card={card}
+                reverse={reverse}
                 isFlipped={flippedIds.has(card.id)}
                 markdownContext={markdownContext}
                 sourcePath={cardSourcePaths?.[card.id] ?? ""}
@@ -1564,10 +1449,14 @@ export default function StudyMode({
                 allowDifficultyChanges={allowDifficultyChanges}
                 showStars={showStars}
               />
+              </DeferredGridCard>
             )),
           ])}
         </div>
       </div>
+      <footer className="study-shortcuts">
+        Click a card to reveal its answer. Space flips the selected card. Arrow keys navigate. 1–5 change difficulty.
+      </footer>
     </div>
   )
 }

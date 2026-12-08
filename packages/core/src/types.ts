@@ -5,6 +5,7 @@ export interface Card {
   question: string
   answer: string
   answerParts?: CardAnswerPart[]
+  answerColumnLabels?: string[]
   imageAsQuestion?: boolean
   tags: string[]
   topicId?: string
@@ -25,12 +26,16 @@ export interface Deck {
 export interface Category {
   id: string
   name: string
+  parentId?: string
+  vaultPath?: string
 }
 
 export interface DeckTopic {
   id: string
   deckId: string
   name: string
+  parentId?: string
+  level?: number
 }
 
 export type AppMode = "edit" | "study" | "stats"

@@ -8,7 +8,7 @@ interface Props {
   style: CSSProperties
 }
 
-const missingColumnHint = 'These decks have no rating column. Name the last column ⭐, *, or Difficulty.'
+const missingColumnHint = 'These decks have no rating column. Name the last column ⭐ or *.'
 
 export default function StarsToggleButton({ cards, showStars, onClick, style }: Props) {
   const disabled = !cards.some(card => card.hasDifficultyColumn !== false)

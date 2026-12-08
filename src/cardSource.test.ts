@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TFile, type App, type WorkspaceLeaf } from 'obsidian'
-import { openMarkdownSourceBesidePlugin } from './cardSource'
+import { findSourceLocation, findSourceLine, openMarkdownSourceBesidePlugin } from './cardSource'
 
 function workspace() {
   const split = {}
@@ -17,6 +17,17 @@ function workspace() {
 }
 
 describe('opening Markdown beside the plugin', () => {
+  it('finds a moved row and falls back to its table when the row changed', () => {
+    const original = '# Deck\n## Topic\n| Q | A | ⭐ |\n| --- | --- | --- |\n| Question | Answer | 2 |'
+    const source = { filePath: 'Deck.md', cardIndex: 0, question: 'Question', answer: 'Answer', difficulty: 2 }
+    const moved = original.replace('## Topic', 'Intro\n## Topic')
+    expect(findSourceLine(moved, original, source)).toBe(5)
+    expect(findSourceLocation(moved, original, source)).toEqual({ line: 5, tableLine: 3 })
+    expect(findSourceLine(moved.replace('| Answer |', '| Changed |'), original, source)).toBe(3)
+    expect(findSourceLocation(moved.replace('| Answer |', '| Changed |'), original, source)).toEqual({ line: 3 })
+    expect(findSourceLine(moved.replace('| A |', '| Renamed |'), original, source)).toBe(2)
+    expect(findSourceLine(moved.replace('## Topic', '## Different'), original, source)).toBeUndefined()
+  })
   it('splits beside the actual plugin leaf and reuses that pane on the next click', async () => {
     const { app, pluginLeaf, neighbor, createLeafBySplit, file } = workspace()
     await openMarkdownSourceBesidePlugin(app, pluginLeaf, 'Deck.md')

@@ -1,6 +1,8 @@
-import { cardReferenceName } from '../cardLabels'
+import { cardReferenceMarkdown, cardReferenceName } from '../cardLabels'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppMode, Card, Category, Deck, DeckTopic } from '../types'
+import { InlineMarkdown } from './MarkdownContent'
+import type { FallbackMathRenderer } from '../markdownRenderer'
 
 interface Props {
   categories: Category[]
@@ -15,6 +17,9 @@ interface Props {
   selectedCardId?: string | null
   selectedStudyTopicId: string | null | undefined
   onSelectDeck: (id: string | null) => void
+  selectedFolderId?: string | null
+  onSelectFolder?: (id: string) => void
+  renderInlineMath?: FallbackMathRenderer
   onSelectTopic: (deckId: string, topicId: string | null) => void
   onSelectCard: (id: string) => void
   onCreateTopic: (deckId: string, name: string) => void
@@ -106,6 +111,9 @@ export default function Sidebar({
   selectedCardId,
   selectedStudyTopicId,
   onSelectDeck,
+  selectedFolderId,
+  onSelectFolder,
+  renderInlineMath,
   onSelectTopic,
   onSelectCard,
   onCreateTopic,
@@ -144,15 +152,75 @@ export default function Sidebar({
   const manuallyResizedRef = useRef(false)
   const resizeStartRef = useRef({ x: 0, width: 224 })
 
+  const categoryById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories])
+  const folderPathById = useMemo(() => new Map(categories.map(category => {
+    const path = [category.id]
+    let parentId = category.parentId
+    while (parentId) {
+      path.push(parentId)
+      parentId = categoryById.get(parentId)?.parentId
+    }
+    return [category.id, path]
+  })), [categories, categoryById])
+  const cardsByDeck = useMemo(() => {
+    const groups = new Map<string, Card[]>()
+    for (const card of cards) {
+      const group = groups.get(card.deckId)
+      if (group) group.push(card)
+      else groups.set(card.deckId, [card])
+    }
+    return groups
+  }, [cards])
+  const topicsById = useMemo(() => new Map(topics.map(topic => [topic.id, topic])), [topics])
+  const topicPath = (topicId: string) => {
+    const path = [topicId]
+    let parentId = topicsById.get(topicId)?.parentId
+    while (parentId) {
+      path.push(parentId)
+      parentId = topicsById.get(parentId)?.parentId
+    }
+    return path
+  }
+
+  const finderDecks = useMemo(() => {
+    const query = sidebarSearch.toLocaleLowerCase()
+    const direct = new Map<string | null, Deck[]>()
+    const totals = new Map<string, number>()
+    for (const deck of decks) {
+      const path = deck.categoryId ? folderPathById.get(deck.categoryId) ?? [] : []
+      for (const id of path) totals.set(id, (totals.get(id) ?? 0) + (cardCounts[deck.id] ?? 0))
+      if (query && !deck.name.toLocaleLowerCase().includes(query) &&
+        !path.some(id => (categoryById.get(id)?.vaultPath ?? '').toLocaleLowerCase().includes(query))) continue
+      const group = direct.get(deck.categoryId)
+      if (group) group.push(deck)
+      else direct.set(deck.categoryId, [deck])
+    }
+    const visibleFolders = new Set([...direct.keys()].flatMap(id => id ? folderPathById.get(id) ?? [] : []))
+    const children = new Map<string | null, Category[]>()
+    for (const folder of categories) {
+      if (!visibleFolders.has(folder.id) && (query || folder.vaultPath !== undefined)) continue
+      const parent = folder.parentId ?? null
+      const group = children.get(parent)
+      if (group) group.push(folder)
+      else children.set(parent, [folder])
+    }
+    return { direct, totals, children }
+  }, [sidebarSearch, categories, categoryById, decks, cardCounts, folderPathById])
+
   useEffect(() => {
     const card = cards.find(item => item.id === selectedCardId)
     const deck = decks.find(item => item.id === card?.deckId)
     if (!card || !deck) return
-    if (deck.categoryId) setCollapsedCats(current => new Set([...current].filter(id => id !== deck.categoryId)))
+    if (deck.categoryId) {
+      const path = folderPathById.get(deck.categoryId) ?? [deck.categoryId]
+      setCollapsedCats(current => new Set([...current].filter(id => !path.includes(id))))
+    }
     else setUncategorizedCollapsed(false)
     setExpandedDeckIds(current => new Set([...current, deck.id]))
-    setCollapsedTopics(current => new Set([...current].filter(id => id !== (card.topicId ?? `${deck.id}:unassigned`))))
-  }, [selectedCardId, cards, decks])
+    const topicId = card.topicId ?? `${deck.id}:unassigned`
+    const path = new Set(topicPath(topicId))
+    setCollapsedTopics(current => new Set([...current].filter(id => !path.has(id))))
+  }, [selectedCardId, cards, decks, topicsById, folderPathById, mode])
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -164,34 +232,30 @@ export default function Sidebar({
   }, [selectedCardId, isOpen, expandedDeckIds, collapsedCats, collapsedTopics, uncategorizedCollapsed])
 
   const maxSidebarWidth = Math.max(164, Math.floor(availableWidth / 3))
-  const visibleDecksForSizing = useMemo(() => decks.filter(deck => {
-    if (sidebarSearch && !deck.name.toLocaleLowerCase().includes(sidebarSearch.toLocaleLowerCase())) return false
-    return deck.categoryId === null
-      ? !uncategorizedCollapsed
-      : !collapsedCats.has(deck.categoryId)
-  }), [collapsedCats, decks, sidebarSearch, uncategorizedCollapsed])
-  const visibleCardsForSizing = useMemo(() => cards.filter(card => {
-    if (!visibleDecksForSizing.some(deck => deck.id === card.deckId)) return false
-    if (!expandedDeckIds.has(card.deckId)) return false
-    const topicKey = card.topicId ?? `${card.deckId}:unassigned`
-    return !collapsedTopics.has(topicKey)
-  }), [cards, collapsedTopics, expandedDeckIds, visibleDecksForSizing])
   const automaticSidebarWidth = useMemo(() => {
-    const labels = [
-      ...categories
-        .filter(category => !sidebarSearch || decks.some(deck => deck.categoryId === category.id && deck.name.toLocaleLowerCase().includes(sidebarSearch.toLocaleLowerCase())))
-        .map(category => category.name),
-      ...visibleDecksForSizing.map(deck => deck.name),
-      ...topics.filter(topic => visibleDecksForSizing.some(deck => deck.id === topic.deckId) && expandedDeckIds.has(topic.deckId)).map(topic => topic.name),
-      ...visibleCardsForSizing.map(card => cardReferenceName(card)),
-      'All Decks',
-      'Collapse all',
-      'Clear loaded decks',
-    ]
-    const longestLabel = labels.reduce((longest, label) => Math.max(longest, label.length), 0)
-    const contentWidth = Math.ceil(84 + Math.min(longestLabel, 42) * 7.2)
-    return Math.min(maxSidebarWidth, Math.max(164, contentWidth))
-  }, [availableWidth, categories, collapsedCats, decks, expandedDeckIds, maxSidebarWidth, sidebarSearch, topics, visibleCardsForSizing, visibleDecksForSizing])
+    let longestLabel = 18
+    const measure = (value: string) => { longestLabel = Math.max(longestLabel, value.length) }
+    const visibleDecks = new Set<string>()
+    for (const [folderId, group] of finderDecks.direct) {
+      if (folderId ? folderPathById.get(folderId)?.some(id => collapsedCats.has(id)) : uncategorizedCollapsed) continue
+      for (const deck of group) {
+        visibleDecks.add(deck.id)
+        measure(deck.name)
+      }
+    }
+    for (const topic of topics) {
+      if (visibleDecks.has(topic.deckId) && expandedDeckIds.has(topic.deckId)) measure(topic.name)
+    }
+    for (const deckId of expandedDeckIds) {
+      if (!visibleDecks.has(deckId)) continue
+      for (const card of cardsByDeck.get(deckId) ?? []) {
+        if (longestLabel >= 42) break
+        const topicId = card.topicId ?? `${deckId}:unassigned`
+        if (!topicPath(topicId).some(id => collapsedTopics.has(id))) measure(cardReferenceName(card))
+      }
+    }
+    return Math.min(maxSidebarWidth, Math.max(164, Math.ceil(84 + Math.min(longestLabel, 42) * 7.2)))
+  }, [cardsByDeck, collapsedCats, collapsedTopics, expandedDeckIds, finderDecks, folderPathById, maxSidebarWidth, topics, topicsById, uncategorizedCollapsed])
 
   useEffect(() => {
     const element = sidebarRef.current
@@ -275,10 +339,7 @@ export default function Sidebar({
     setUncategorizedCollapsed(true)
   }
 
-  const filteredDecks = (categoryId: string | null) =>
-    decks
-      .filter(d => d.categoryId === categoryId)
-      .filter(d => !sidebarSearch || d.name.toLowerCase().includes(sidebarSearch.toLowerCase()))
+  const filteredDecks = (categoryId: string | null) => finderDecks.direct.get(categoryId) ?? []
 
   const resetDragState = () => {
     setDraggedTopicId(null)
@@ -291,13 +352,25 @@ export default function Sidebar({
     const isSelected = selectedDeckId === deck.id
     const count = cardCounts[deck.id] ?? 0
     const questionsExpanded = expandedDeckIds.has(deck.id)
-    const orderIndex = new Map((cardOrderByDeck[deck.id] ?? []).map((id, index) => [id, index]))
-    const deckCards = cards
-      .filter(card => card.deckId === deck.id)
-      .sort((a, b) => (orderIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER))
-    const deckTopics = topics.filter(topic => topic.deckId === deck.id)
-    const topicGroups = deckTopics.map(topic => ({ ...topic, cards: deckCards.filter(card => card.topicId === topic.id) }))
-    const unassignedCards = deckCards.filter(card => !card.topicId || !deckTopics.some(topic => topic.id === card.topicId))
+    const orderIndex = questionsExpanded ? new Map((cardOrderByDeck[deck.id] ?? []).map((id, index) => [id, index])) : null
+    const deckCards = orderIndex ? [...cardsByDeck.get(deck.id) ?? []]
+      .sort((a, b) => (orderIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER)) : []
+    const deckTopics = questionsExpanded ? topics.filter(topic => topic.deckId === deck.id) : []
+    const cardsByTopic = new Map<string | undefined, Card[]>()
+    for (const card of deckCards) {
+      const key = card.topicId && topicsById.has(card.topicId) ? card.topicId : undefined
+      const group = cardsByTopic.get(key)
+      if (group) group.push(card)
+      else cardsByTopic.set(key, [card])
+    }
+    const topicGroups = deckTopics.map(topic => ({ ...topic, cards: cardsByTopic.get(topic.id) ?? [] }))
+    const chapterCounts = new Map<string, number>()
+    for (const topic of topicGroups) {
+      for (const id of topicPath(topic.id)) {
+        chapterCounts.set(id, (chapterCounts.get(id) ?? 0) + topic.cards.length)
+      }
+    }
+    const unassignedCards = cardsByTopic.get(undefined) ?? []
 
     const renderCard = (card: Card, topicId: string | null, nextCardId?: string) => {
       const previewPosition = dropPreview?.cardId === card.id ? dropPreview.position : null
@@ -340,13 +413,16 @@ export default function Sidebar({
             onMouseLeave={event => event.currentTarget.classList.remove('is-hovered')}
             style={{ width: '100%', border: 'none', color: '#6B6560', cursor: 'grab', padding: '4px 5px 4px 18px', textAlign: 'left', fontFamily: 'inherit', fontSize: 'calc(11px * var(--app-ui-font-scale, 1.125))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
           >
-            {cardReferenceName(card)}
+            <InlineMarkdown content={cardReferenceMarkdown(card)} renderMath={renderInlineMath} />
           </button>
         </div>
       )
     }
 
-    const renderTopic = (topic: DeckTopic, topicCards: Card[]) => {
+    const renderTopic = (topic: typeof topicGroups[number]): ReactNode => {
+      const topicCards = topic.cards
+      const children = topicGroups.filter(child => child.parentId === topic.id)
+      const cardCount = chapterCounts.get(topic.id) ?? 0
       const isTopicCollapsed = collapsedTopics.has(topic.id)
       const isEditing = editingTopicId === topic.id
       return (
@@ -354,10 +430,12 @@ export default function Sidebar({
           key={topic.id}
           style={{ marginTop: '2px', borderRadius: '5px', background: highlightedTopicId === topic.id ? 'var(--app-accent-soft, #EEF2FF)' : 'transparent', outline: highlightedTopicId === topic.id ? '1px solid var(--app-accent, #4F46E5)' : 'none', transition: 'background 0.12s, outline 0.12s' }}
           onDragOver={event => {
+            event.stopPropagation()
             event.preventDefault()
             if (draggedCardId) setHighlightedTopicId(topic.id)
           }}
           onDrop={event => {
+            event.stopPropagation()
             event.preventDefault()
             if (draggedTopicId) onMoveTopic(deck.id, draggedTopicId, topic.id)
             if (draggedCardId) onMoveCard(draggedCardId, topic.id)
@@ -386,18 +464,21 @@ export default function Sidebar({
                 onDragEnd={resetDragState}
                 onClick={() => {
                   if (mode === 'study') onSelectTopic(deck.id, topic.id)
-                  toggleTopic(topic.id)
+                  else toggleTopic(topic.id)
                 }}
+                aria-expanded={mode === 'study' ? undefined : !isTopicCollapsed}
                 style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '4px', padding: '4px 4px', border: 'none', background: mode === 'study' && selectedStudyTopicId === topic.id ? 'var(--app-accent-soft, #EEF2FF)' : 'transparent', color: mode === 'study' && selectedStudyTopicId === topic.id ? 'var(--app-accent, #4F46E5)' : '#9B9488', cursor: 'grab', fontSize: 'calc(10.5px * var(--app-ui-font-scale, 1.125))', fontWeight: 600, textAlign: 'left', fontFamily: 'inherit' }}
               >
-                <IconChevron down={!isTopicCollapsed} />
+                {mode !== 'study' && <IconChevron down={!isTopicCollapsed} />}
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{topic.name}</span>
-                <span className="topic-count">{topicCards.length}</span>
+                <span className="topic-count">{cardCount}</span>
               </button>
             )}
+            {mode === 'study' && <button className="topic-expander" type="button" aria-expanded={!isTopicCollapsed} aria-label={`Toggle chapter ${topic.name}`} onClick={() => toggleTopic(topic.id)}><IconChevron down={!isTopicCollapsed} /></button>}
             {!immutable && <button type="button" onClick={() => { setEditingTopicId(topic.id); setEditedTopicName(topic.name) }} title="Rename subtopic" aria-label={`Rename ${topic.name}`} style={{ width: '22px', height: '22px', border: 'none', background: 'transparent', color: '#9B9488', cursor: 'pointer', padding: 0, fontSize: 'calc(12px * var(--app-ui-font-scale, 1.125))' }}>✎</button>}
           </div>
           {!isTopicCollapsed && topicCards.map((card, index) => renderCard(card, topic.id, topicCards[index + 1]?.id))}
+          {!isTopicCollapsed && children.length > 0 && <div className="finder-child-topics">{children.map(renderTopic)}</div>}
         </div>
       )
     }
@@ -420,15 +501,15 @@ export default function Sidebar({
 
         {questionsExpanded && (
           <div style={{ padding: '4px 0 6px 28px' }}>
-            {topicGroups.map(topic => renderTopic(topic, topic.cards))}
-            <div onDragOver={event => { event.preventDefault(); if (draggedCardId) setHighlightedTopicId(null) }} onDrop={event => { event.preventDefault(); if (draggedCardId) onMoveCard(draggedCardId, null); resetDragState() }}>
+            {topicGroups.filter(topic => !topic.parentId || !deckTopics.some(parent => parent.id === topic.parentId)).map(renderTopic)}
+            {(!immutable || unassignedCards.length > 0) && <div onDragOver={event => { event.preventDefault(); if (draggedCardId) setHighlightedTopicId(null) }} onDrop={event => { event.preventDefault(); if (draggedCardId) onMoveCard(draggedCardId, null); resetDragState() }}>
               <button className="subtopic-item" type="button" onClick={() => { if (mode === 'study') onSelectTopic(deck.id, null); toggleTopic(`${deck.id}:unassigned`) }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '4px', padding: '4px', border: 'none', background: mode === 'study' && selectedStudyTopicId === null && selectedDeckId === deck.id ? 'var(--app-accent-soft, #EEF2FF)' : 'transparent', color: mode === 'study' && selectedStudyTopicId === null && selectedDeckId === deck.id ? 'var(--app-accent, #4F46E5)' : '#9B9488', cursor: 'pointer', fontSize: 'calc(10.5px * var(--app-ui-font-scale, 1.125))', fontWeight: 600, textAlign: 'left', fontFamily: 'inherit' }}>
                 <IconChevron down={!collapsedTopics.has(`${deck.id}:unassigned`)} />
                 <span style={{ flex: 1 }}>No subtopic</span>
                 <span className="topic-count">{unassignedCards.length}</span>
               </button>
               {!collapsedTopics.has(`${deck.id}:unassigned`) && unassignedCards.map((card, index) => renderCard(card, null, unassignedCards[index + 1]?.id))}
-            </div>
+            </div>}
 
             {!immutable && (creatingTopicForDeckId === deck.id ? (
               <div style={{ display: 'flex', gap: '4px', marginTop: '5px' }}>
@@ -445,6 +526,33 @@ export default function Sidebar({
   }
 
   if (!isOpen) return null
+
+  const renderFolder = (folder: Category): ReactNode => {
+    const collapsed = collapsedCats.has(folder.id)
+    const active = selectedFolderId === folder.id
+    const selectable = Boolean(folder.vaultPath && onSelectFolder)
+    return (
+      <div key={folder.id} className="finder-folder">
+        <div className="finder-folder-row">
+          <button type="button" className={`sidebar-category-button finder-folder-name${active ? ' is-selected' : ''}`}
+            title={folder.vaultPath}
+            aria-current={active ? 'true' : undefined}
+            aria-expanded={selectable ? undefined : !collapsed}
+            onClick={() => selectable ? onSelectFolder?.(folder.id) : toggleCat(folder.id)}>
+            {!selectable && <IconChevron down={!collapsed} />}
+            <span>{folder.name}</span>
+            {selectable && <span className="deck-count">{finderDecks.totals.get(folder.id) ?? 0}</span>}
+          </button>
+          {selectable && <button className="topic-expander" type="button" aria-expanded={!collapsed}
+            aria-label={`Toggle folder ${folder.name}`} onClick={() => toggleCat(folder.id)}><IconChevron down={!collapsed} /></button>}
+        </div>
+        {!collapsed && <div className={selectable ? 'finder-child-folders' : undefined}>
+          {(finderDecks.children.get(folder.id) ?? []).map(renderFolder)}
+          {filteredDecks(folder.id).map(deckItem)}
+        </div>}
+      </div>
+    )
+  }
 
   return (
     <aside className="sidebar"
@@ -629,50 +737,7 @@ export default function Sidebar({
 
       {/* Deck list */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 10px' }}>
-        {categories.map(cat => {
-          const catDecks = filteredDecks(cat.id)
-          if (sidebarSearch && catDecks.length === 0) return null
-          const isCollapsed = collapsedCats.has(cat.id)
-          return (
-            <div key={cat.id} style={{ marginBottom: '4px' }}>
-              <button
-                className="sidebar-category-button"
-                onClick={() => toggleCat(cat.id)}
-                onMouseEnter={event => event.currentTarget.classList.add('is-hovered')}
-                onMouseLeave={event => event.currentTarget.classList.remove('is-hovered')}
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: flushCategoryLabels ? '5px 0' : '5px 8px',
-                  borderRadius: '5px',
-                  border: 'none',
-                  background: 'transparent',
-                  fontSize: 'calc(10.5px * var(--app-ui-font-scale, 1.125))',
-                  fontWeight: 600,
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'color 0.13s',
-                  fontFamily: 'inherit',
-                }}
-              >
-                <IconChevron down={!isCollapsed} />
-                {cat.name}
-              </button>
-              {!isCollapsed && (
-                <div style={{ marginTop: '2px', marginBottom: '4px' }}>
-                  {catDecks.map(deckItem)}
-                  {catDecks.length === 0 && (
-                    <p style={{ fontSize: 'calc(11.5px * var(--app-ui-font-scale, 1.125))', color: '#9B9488', padding: '4px 22px' }}>No decks</p>
-                  )}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        {(finderDecks.children.get(null) ?? []).map(renderFolder)}
 
         {/* Uncategorized decks */}
         {filteredDecks(null).length > 0 && (
