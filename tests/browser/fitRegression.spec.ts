@@ -23,41 +23,42 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
 })
 
-test('Library image answers reserve the first viewport for answer one using a single scroll owner', async ({ page }, testInfo) => {
+test('Library fits all image answer columns above the divider and image', async ({ page }) => {
   const card = page.locator('#workspace-card-image')
-  const viewport = card.locator('.card-content-viewport')
-  const primary = card.locator('.is-primary-answer')
-  const extra = card.locator('.library-additional-answers')
+  const textArea = card.locator('.image-card-text')
+  const answer = card.locator('.image-card-answer')
+  const parts = answer.locator('.card-answer-part')
+  const divider = card.locator('.study-answer-divider')
+  const picture = card.locator('.image-card-picture')
+
+  await expect(parts).toHaveCount(imageParts.length)
+  await expect(divider).toHaveCount(1)
   for (const count of [4, 6, 2]) {
     await setColumns(page, count)
-    await expect.poll(() => card.locator('.image-card-answer').evaluate(node => (node as HTMLElement).style.getPropertyValue('--image-primary-font-size'))).not.toBe('')
-    await expect.poll(() => extra.evaluate(node => node.getBoundingClientRect().top >= node.closest('.card-content-viewport')!.getBoundingClientRect().bottom)).toBe(true)
-    const bounds = await primary.boundingBox()
-    const frame = await viewport.boundingBox()
-    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(frame!.y + frame!.height + 1)
-    expect(bounds!.y).toBeGreaterThanOrEqual(frame!.y)
-    const parts = card.locator('.card-answer-part')
-    expect(await font(parts.nth(1))).toBeCloseTo(await font(primary) * 0.85, 2)
-    await expect.poll(() => page.locator('#workspace-card-single .card-content-viewport').evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+    await expect.poll(() => answer.evaluate(node => {
+      const area = node.closest('.image-card-text')!
+      return node.scrollHeight <= area.clientHeight && node.scrollWidth <= area.clientWidth
+    })).toBe(true)
+
+    const textBounds = (await textArea.boundingBox())!
+    const dividerBounds = (await divider.boundingBox())!
+    const pictureBounds = (await picture.boundingBox())!
+    expect(textBounds.y + textBounds.height).toBeLessThanOrEqual(dividerBounds.y + 1)
+    expect(dividerBounds.y + dividerBounds.height).toBeLessThanOrEqual(pictureBounds.y + 1)
+    expect(pictureBounds.height).toBeGreaterThanOrEqual(textBounds.height - 1)
+    expect(await font(parts.nth(1))).toBeCloseTo(await font(parts.first()) * 0.85, 2)
   }
-  await setColumns(page, 4)
-  await page.screenshot({ path: testInfo.outputPath('library-initial.png') })
-  await card.click({ position: { x: 5, y: 5 } })
-  await expect(viewport).toHaveCSS('overflow-y', 'auto')
-  await viewport.evaluate(node => { node.scrollTop = node.scrollHeight })
-  await expect.poll(() => extra.evaluate(node => node.getBoundingClientRect().bottom <= node.closest('.card-content-viewport')!.getBoundingClientRect().bottom + 1)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('library-scrolled.png') })
-  await page.locator('#workspace-card-single').click({ position: { x: 5, y: 5 } })
-  expect(await viewport.evaluate(node => node.scrollTop)).toBe(0)
-  const single = page.locator('#workspace-card-single .card-content-viewport')
-  expect(await single.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+
+  const single = page.locator('#workspace-card-single')
+  await expect(single.locator('.card-answer-part')).toHaveCount(1)
+  await expect(single.locator('.study-answer-divider')).toHaveCount(1)
 })
 
 test('fits text questions in width and height and derives text and image answer fonts exactly once', async ({ page }, testInfo) => {
   for (const mode of ['library', 'study']) {
     if (mode === 'study') await page.getByRole('button', { name: 'Study', exact: true }).click()
     const card = page.locator('[data-card-id="text"]')
-    const question = card.locator('[data-fit-question]').first()
+    const question = card.locator('[data-fit-question]').last()
     const answer = card.locator('.card-answer-part').first()
     const divider = card.locator(mode === 'study' ? '.study-answer-divider' : '.question-answer-divider')
     const dividerMargins = await divider.evaluate(node => {
@@ -68,14 +69,16 @@ test('fits text questions in width and height and derives text and image answer 
     expect(dividerMargins[1]).toBeGreaterThanOrEqual(12)
     for (const count of [4, 6, 2]) {
       await setColumns(page, count)
-      await expect.poll(() => card.evaluate(node => (node as HTMLElement).style.getPropertyValue('--card-question-font-size'))).not.toBe('')
       await expect.poll(() => question.evaluate(node => {
-        const slot = node.closest('.question-fit-slot')!
-        return node.scrollWidth <= slot.clientWidth + 1 && node.scrollHeight <= slot.clientHeight + 1
+        const face = node.closest<HTMLElement>('.workspace-card, .flip-card-face')!
+        const styles = getComputedStyle(face)
+        const height = face.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom)
+        return node.scrollWidth <= node.clientWidth && node.scrollHeight <= height / 2
       })).toBe(true)
-      expect(await font(answer)).toBeCloseTo(await font(question) * 0.85, 2)
-      await expect(card.getByRole('button', { name: 'Read full question' }).first()).toHaveCount(0)
-      expect(await question.evaluate(node => getComputedStyle(node).overflowWrap)).toBe('normal')
+      const ratio = await font(answer) / await font(question)
+      expect(ratio).toBeGreaterThanOrEqual(0.849)
+      expect(ratio).toBeLessThanOrEqual(1)
+      await expect(card.getByRole('button', { name: 'Read full question' })).toHaveCount(0)
     }
     await page.getByRole('button', { name: 'Card size', exact: true }).click()
     const slider = page.getByRole('slider', { name: 'Card font size' })
@@ -94,20 +97,21 @@ test('fits text questions in width and height and derives text and image answer 
       for (let index = 1; index < imageFonts.length; index++) {
         expect(imageFonts[index]).toBeCloseTo(imageFonts[0] * 0.85, 2)
       }
-      await expect(image.locator('.library-additional-answers')).toHaveCount(0)
+      await expect(image.locator('.image-card-layout .study-answer-divider')).toHaveCount(1)
     }
     await page.screenshot({ path: testInfo.outputPath(`${mode}-fitting.png`) })
   }
 })
 
-test('offers the complete question explicitly when the readable minimum is insufficient', async ({ page }) => {
+test('fits a long question on the card below the former readable minimum', async ({ page }) => {
   const card = page.locator('#workspace-card-extreme')
-  await expect(card.getByRole('button', { name: 'Read full question' })).toBeVisible()
-  expect(await font(card.locator('[data-fit-question]'))).toBe(10)
-  await card.getByRole('button', { name: 'Read full question' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Full question' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText(fixtures[3].question.trim())
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  const question = card.locator('[data-fit-question]')
+  await expect.poll(() => font(question)).toBeLessThan(10)
+  await expect(question).toContainText(fixtures[3].question.trim())
+  await expect(card.getByRole('button', { name: 'Read full question' })).toHaveCount(0)
+  const divider = card.locator('.question-answer-divider')
+  expect(await divider.evaluate(node => {
+    const card = node.closest('.workspace-card')!.getBoundingClientRect()
+    return node.getBoundingClientRect().top <= card.top + card.height / 2 + 1
+  })).toBe(true)
 })

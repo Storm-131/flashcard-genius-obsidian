@@ -11,6 +11,7 @@ export interface DeckDocumentCard {
   /** False disables ratings for sources without a final difficulty header. Omitted on older in-memory cards. */
   hasDifficultyColumn?: boolean
   answerParts?: CardAnswerPart[]
+  triviaParts?: CardAnswerPart[]
   answerColumnLabels?: string[]
 }
 

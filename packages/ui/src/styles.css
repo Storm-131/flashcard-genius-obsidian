@@ -3,7 +3,7 @@
   --card-text-base-scale: 1.125;
   --card-image-max-height: 75cqh;
 
-  --card-image-answer-base: 20px;
+  --card-image-answer-base: 16px;
 
   background-color: #F7F6F2;
   color: #111110;
@@ -26,7 +26,10 @@
    where inherited custom-property references would use the default value. */
 .flashcard-genius-root :is(.workspace-card, .flip-card) {
   --question-preferred-font: calc(var(--card-question-base, 13px) * var(--card-font-scale, 1) * var(--card-text-base-scale));
-  --card-text-font-size: calc(var(--card-question-font-size, var(--question-preferred-font)) * 0.85);
+}
+
+.flashcard-genius-root :is(.workspace-card, .flip-card-face) {
+  --card-text-font-size: calc(var(--card-question-font-size, var(--question-preferred-font)) * var(--card-answer-font-ratio, 0.85));
 }
 
 .flashcard-genius-root .flip-card {
@@ -68,19 +71,8 @@
   padding: 5.4cqmin !important;
 }
 
-/* Move image-card padding inside its size container. These units refer to the
-   whole card; the reserved image area's units refer to the padded viewport. */
-.flashcard-genius-root .workspace-card[data-card-kind="image"]:not(.is-selected) .card-content-viewport {
-  padding: 5.7cqmin 4.35cqmin 12cqmin !important;
-}
-
-.flashcard-genius-root .workspace-card[data-card-kind="image"]:not(.is-selected) .question-answer-divider {
-  margin-block: 4.35cqmin !important;
-}
-
 /* Every question image gets the same available box, regardless of its natural
    aspect ratio. Natural image dimensions cannot move the following divider. */
-.flashcard-genius-root .library-image-question,
 .flashcard-genius-root .study-image-question,
 .flashcard-genius-root .image-question-content {
   box-sizing: border-box;
@@ -99,7 +91,7 @@
   height: 100% !important;
 }
 
-.flashcard-genius-root :is(.library-image-question, .image-question-content) :is(p, .markdown-image, .internal-embed.image-embed) {
+.flashcard-genius-root .image-question-content :is(p, .markdown-image, .internal-embed.image-embed) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -133,7 +125,7 @@
   margin-inline: auto;
 }
 
-.flashcard-genius-root .card-content-viewport :is(.library-image-question, .image-question-content) .markdown-image > img {
+.flashcard-genius-root .card-content-viewport .image-question-content .markdown-image > img {
   height: 100% !important;
   max-height: 100% !important;
 }
@@ -148,7 +140,7 @@
   max-width: 100% !important;
 }
 
-.flashcard-genius-root .card-content-viewport :is(.library-image-question, .image-question-content) .internal-embed.image-embed {
+.flashcard-genius-root .card-content-viewport .image-question-content .internal-embed.image-embed {
   width: 100% !important;
   height: 100% !important;
 }
@@ -1061,14 +1053,14 @@ body.flashcard-genius-resizing-sidebar {
   box-shadow: 0 0 0 4px var(--app-accent-soft, #EEF2FF);
 }
 
-.flashcard-genius-root .sidebar-card-preview.is-card-selected {
+.flashcard-genius-root .sidebar .sidebar-card-preview.is-card-selected {
   background: var(--app-accent-soft, #EEF2FF) !important;
   color: var(--app-accent-strong, #4338CA) !important;
   box-shadow: inset 3px 0 var(--app-accent, #4F46E5);
   border-radius: 4px;
 }
 
-.flashcard-genius-root.theme-dark .sidebar-card-preview.is-card-selected {
+.flashcard-genius-root.theme-dark .sidebar .sidebar-card-preview.is-card-selected {
   color: var(--app-accent, #A5B4FC) !important;
 }
 
@@ -1077,8 +1069,7 @@ body.flashcard-genius-resizing-sidebar {
   margin-block: 0;
 }
 
-.flashcard-genius-root .answer-column-section + .answer-column-section,
-.flashcard-genius-root .library-additional-answers .answer-column-section {
+.flashcard-genius-root .answer-column-section + .answer-column-section {
   margin-block-start: 0.5em;
 }
 
@@ -1097,7 +1088,7 @@ body.flashcard-genius-resizing-sidebar {
 }
 
 /* Native embeds can carry natural-size caps on several nested wrappers. */
-.flashcard-genius-root :is(.library-image-question, .image-question-content) :is(p, .markdown-image, .internal-embed.image-embed) {
+.flashcard-genius-root .image-question-content :is(p, .markdown-image, .internal-embed.image-embed) {
   max-width: none !important;
   max-height: none !important;
   min-width: 0;
@@ -1110,57 +1101,255 @@ body.flashcard-genius-resizing-sidebar {
   object-position: center !important;
 }
 
+/* The reverse image fills the space left by the fitted prompt and divider. */
+.flashcard-genius-root .study-reverse-image-answer :is(.card-answer-group, .answer-column-section, .card-answer-part, .markdown-content, .markdown-content > p, .internal-embed.image-embed, .markdown-image) {
+  display: flex;
+  flex: 1 1 0% !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  min-width: 0;
+  min-height: 0;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.flashcard-genius-root .study-reverse-image-answer .markdown-image {
+  position: relative;
+}
+
+.flashcard-genius-root .study-reverse-image-answer .markdown-image > img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  object-position: center !important;
+}
+
+.flashcard-genius-root :is(.image-card-layout, .image-card-prompt) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow: clip;
+}
+
+.flashcard-genius-root .image-card-layout {
+  --image-layout-gap: 6px;
+  --image-divider-size: 2px;
+  --image-layout-spacing: calc(2 * var(--image-layout-gap) + var(--image-divider-size));
+  gap: var(--image-layout-gap);
+}
+
+.flashcard-genius-root .workspace-card .image-card-layout {
+  padding: max(24px, 5.4cqmin) 5.4cqmin 5.4cqmin;
+}
+
+.flashcard-genius-root .workspace-card .image-card-layout.has-card-controls {
+  padding-block-end: max(38px, 5.4cqmin);
+}
+
+/* The viewport's content box excludes card padding and controls. The answer
+   grows with its content up to half of the space shared with the picture. */
+.flashcard-genius-root .image-card-layout .image-card-text {
+  max-block-size: max(0px, calc((100cqh - var(--image-layout-spacing)) / 2));
+}
+
+.flashcard-genius-root .image-card-layout .study-answer-divider {
+  flex-basis: var(--image-divider-size);
+  margin: 0;
+}
+
+.flashcard-genius-root .image-card-prompt .image-card-text {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.flashcard-genius-root .flip-card-face :is(.image-card-layout, .image-card-prompt) + .difficulty-stars {
+  position: static;
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin-block-start: 4px;
+}
+
+/* Stretch the Markdown image and any native embed wrappers to the same box. */
+.flashcard-genius-root .image-card-picture,
+.flashcard-genius-root .image-card-picture > .markdown-content,
+.flashcard-genius-root .image-card-picture > .markdown-content :is(p, .internal-embed.image-embed, .markdown-image) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  margin: 0 !important;
+}
+
+.flashcard-genius-root .image-card-picture {
+  flex: 1 1 0;
+}
+
+.flashcard-genius-root .image-card-picture > .markdown-content,
+.flashcard-genius-root .image-card-picture > .markdown-content :is(p, .internal-embed.image-embed, .markdown-image) {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.flashcard-genius-root .image-card-picture > .markdown-content .markdown-image > img {
+  height: 100% !important;
+  max-height: 100% !important;
+}
+
+.flashcard-genius-root .image-card-picture > .markdown-content .markdown-image-missing {
+  min-height: 0;
+  margin: 0;
+}
+
+.flashcard-genius-root .image-card-picture > :is(.markdown-content, .image-card-trivia) {
+  grid-area: 1 / 1;
+}
+
+.flashcard-genius-root .image-card-picture {
+  position: relative;
+}
+
+.flashcard-genius-root .image-card-picture.is-showing-trivia > .markdown-content {
+  display: none;
+}
+
+.flashcard-genius-root .image-card-trivia {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--app-panel, #F7F6F2);
+  color: #111110;
+  font-size: calc(12px * var(--app-ui-font-scale, 1.125));
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.flashcard-genius-root .image-card-trivia .markdown-image > img {
+  width: auto !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+.flashcard-genius-root .card-question-image img {
+  user-select: none;
+}
+
+.flashcard-genius-root .image-card-trivia-toggle {
+  position: absolute;
+  top: calc(var(--info-inset-y, 0px) + 4px);
+  right: calc(var(--info-inset-x, 0px) + 4px);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--app-accent-strong, #45413C);
+  box-shadow: none;
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.flashcard-genius-root .image-card-trivia-toggle:hover {
+  filter: brightness(1.15);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .flashcard-genius-root .flip-card-inner {
     transition-duration: 0s;
   }
 }
 
-/* Image answer sizes share one fitted primary reference in both modes. */
+/* All columns derive their size and spacing from one fitted reference. */
 .flashcard-genius-root .image-card-answer {
   --image-preferred-font: calc(var(--card-image-answer-base) * var(--card-font-scale, 1) * var(--card-text-base-scale));
+  font-size: var(--image-primary-font-size, var(--image-preferred-font));
+  gap: 0.35em;
+}
+
+.flashcard-genius-root .image-card-answer .answer-column-section {
+  margin-block: 0;
 }
 
 .flashcard-genius-root .image-card-answer .card-answer-part {
-  overflow-wrap: normal;
-  word-break: normal;
-  hyphens: none;
+  font-size: 0.85em;
 }
 
-.flashcard-genius-root .library-primary-answer {
-  min-height: var(--library-answer-initial-height, 0px);
-  padding-bottom: var(--library-answer-bottom-reserve, 0px);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  flex-shrink: 0;
+.flashcard-genius-root .image-card-answer .is-primary-answer {
+  font-size: 1em;
+  font-weight: 600;
 }
 
-.flashcard-genius-root .library-additional-answers {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
+.flashcard-genius-root .image-card-prompt .image-card-answer {
+  color: inherit;
 }
 
-/* Questions are fitted in both dimensions, never scrolled inside the card. */
-.flashcard-genius-root .card-heading:has(.question-fit-slot),
-.flashcard-genius-root .flip-card-face:not(.flip-card-back) .card-content-viewport:has(.study-text-question) {
-  overflow: clip !important;
+.flashcard-genius-root .image-card-text .markdown-content {
+  white-space: nowrap;
 }
 
-.flashcard-genius-root .question-fit-slot {
-  position: relative;
-  max-height: var(--card-question-height, 25cqh);
-  overflow: hidden;
-  flex-shrink: 0;
+.flashcard-genius-root .image-card-text .markdown-content > * + * {
+  margin-block-start: 0.35em !important;
+}
+
+.flashcard-genius-root .image-card-text .markdown-content :is(ul, ol) {
+  padding-inline-start: 1.55em !important;
+}
+
+.flashcard-genius-root .image-card-text .markdown-content :is(pre, pre code) {
+  white-space: pre;
+  overflow-wrap: anywhere;
+  overflow: visible;
+}
+
+.flashcard-genius-root .image-card-text .markdown-content :is(pre, blockquote) {
+  padding: 0.45em;
+}
+
+.flashcard-genius-root .image-card-text .markdown-content :is(h1, h2, h3, h4, h5, h6, table, pre) {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.flashcard-genius-root .image-card-text .markdown-content :is(.table-wrapper, mjx-container, .katex-display) {
+  overflow: visible;
+}
+
+.flashcard-genius-root .image-card-text .markdown-content :is(th, td) {
+  padding: 0.25em 0.45em;
+}
+
+.flashcard-genius-root .image-card-text .markdown-image > img {
+  display: block;
+  width: auto !important;
+  height: auto !important;
+  max-height: 6em !important;
+}
+
+.flashcard-genius-root .card-heading:has([data-fit-question]) {
+  max-height: none;
+  overflow: visible;
 }
 
 .flashcard-genius-root .card-question-text {
   font-size: var(--card-question-font-size, var(--question-preferred-font));
   font-weight: 500;
   line-height: 1.45;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
   word-break: normal;
   hyphens: none;
 }
@@ -1173,39 +1362,27 @@ body.flashcard-genius-resizing-sidebar {
   margin-block-start: 0.35em !important;
 }
 
-.flashcard-genius-root .question-overflow-button {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  padding: 3px 5px;
-  border: 1px solid var(--app-accent, #4F46E5);
-  border-radius: 4px;
-  background: var(--app-panel, #FFFFFF);
-  color: var(--app-accent-strong, #4338CA);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
+.flashcard-genius-root [data-fit-question] :is(pre, pre code) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: visible;
 }
 
-.flashcard-genius-root .question-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgb(0 0 0 / 50%);
+.flashcard-genius-root [data-fit-question] .markdown-content :is(ul, ol) {
+  padding-inline-start: 1.55em !important;
 }
 
-.flashcard-genius-root .question-dialog {
-  width: min(640px, 100%);
-  max-height: 80vh;
-  overflow: auto;
-  padding: 20px;
-  border-radius: 10px;
-  background: var(--background-primary, var(--app-panel, #FFFFFF));
-  color: var(--text-normal, #111110);
-  font-size: 16px;
+.flashcard-genius-root [data-fit-question] .markdown-content pre {
+  padding: 0.45em;
+}
+
+.flashcard-genius-root [data-fit-question] .markdown-image > img {
+  display: block;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100% !important;
+  max-height: 9em !important;
+  object-fit: contain;
 }
 
 .flashcard-genius-root .answer-column-label {
@@ -1284,10 +1461,17 @@ body.flashcard-genius-resizing-sidebar {
   font-size: var(--font-ui-small, 13px);
 }
 
-.flashcard-genius-root .sidebar-card-preview .inline-math,
-.flashcard-genius-root .sidebar-card-preview mjx-container {
+.flashcard-genius-root .sidebar .sidebar-card-preview {
+  font-size: calc(10.5px * var(--app-ui-font-scale, 1.125)) !important;
+  color: var(--text-muted, #6B6560);
+  white-space: pre;
+}
+
+.flashcard-genius-root .sidebar .sidebar-card-preview :is(.inline-math, mjx-container, .katex) {
   display: inline-block;
   margin: 0;
+  font-size: inherit !important;
+  color: inherit !important;
   line-height: 1;
 }
 

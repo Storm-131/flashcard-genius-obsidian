@@ -1,231 +1,114 @@
-# Flashcard Genius for Obsidian 🧞‍♂️
+# Flashcard Genius for Obsidian
 
-Flashcard Genius is an offline-first Obsidian plugin for browsing, studying, and analysing Markdown flashcards. Every card remains a normal Markdown table in your vault. Nothing has to be imported into a separate database or uploaded to a service.
+Flashcard Genius turns Markdown tables in your Obsidian vault into decks you can browse, study, and review. Your notes remain the source of the cards and their difficulty ratings. The plugin works locally inside Obsidian and is independent of the Obsidian team.
 
-Flashcard Genius is an independent community plugin and is not affiliated with or endorsed by Obsidian.
+## Get started
 
-This README describes version **1.1.0**, which requires Obsidian **1.7.2 or newer**.
+1. Open **Flashcard Genius** from the Obsidian ribbon.
+2. Drag one or more Markdown notes or folders from Obsidian’s File Explorer into the view. You can also right-click a note or folder and choose **Open in Flashcard Genius**, or run **Flashcard Genius: Open current note** from the command palette.
+3. Choose a deck, folder, or chapter in the Finder. Use **Library** to browse the cards or **Study** to quiz yourself.
 
-- - -
+Folder imports search recursively and preserve the populated folder tree in the Finder. Imports add to the current view and skip Markdown decks already loaded from the same vault path. Folders without eligible Markdown decks can also provide image quizzes from local PNG, JPEG, GIF, WebP, SVG, AVIF, or BMP files. These quizzes use the image as the Study prompt and its filename as the answer. They have no Markdown row to edit or rate.
 
-## ✨ Why use it?
+Select a folder or chapter name to include its descendants. Use the chevron to expand a branch independently. Use **Clear loaded decks** to clear the view.
 
-- See an entire deck at once instead of one card at a time.
-- Choose your own order and keep working around a difficult card.
-- Organise cards into topic blocks with `##` headings.
-- Edit the source Markdown and see the changes reflected in the plugin immediately.
-- Keep your notes, cards, and ratings under your control in the vault.
-- Use it offline: Flashcard Genius does not initiate network requests.
+The empty view shows **Getting started – Demo deck** by default. Its 12 English cards walk through the plugin and demonstrate Markdown formatting. Loading your own decks replaces the demo. Demo ratings are kept in memory.
 
-- - -
+## Write a deck
 
-## 🖼️ Screenshots
-
-### Library
-
-The Library shows all cards in a deck, grouped by topic. Click a card to select it. **Edit** opens its Markdown source in an adjacent pane, keeping the plugin and note visible together.
-
-![Library view](docs/Flashcards.png)
-
-### Study mode
-
-Study mode shows the question first. Click a card to select and flip it; click again or press **Space** to flip the selected card back. Image questions stay on the front; the back contains the answer text without repeating the question image.
-
-![Study mode](docs/Image_Quiz.png)
-
-### Markdown source format
-
-Cards are authored as Markdown tables. The example below is the basis of the shown rendered version in the first reference image above.
-
-![Markdown table template](docs/Template.png)
-
-- - -
-
-## 📥 Manual Installation
-Download and install the plugin directly in Obsidian, or follow these steps:
-1. Build the plugin locally (see [Development](#development)).
-2. Copy `dist/main.js`, `dist/manifest.json`, and `dist/styles.css` into:
-
-   ```text
-   <your-vault>/.obsidian/plugins/flashcard-genius/
-   ```
-
-3. Reload Obsidian.
-4. Enable **Flashcard Genius** under **Settings → Community plugins**.
-
-The plugin opens as a normal Obsidian tab. You can also install the same three files from a verified plugin release when one is available.
-
-- - -
-
-## 🗂️ Loading decks and images
-
-Open the Flashcard Genius ribbon tab and drag one or several Markdown files from Obsidian’s File Explorer into the view. Drops add eligible decks to the Finder. Flashcard Genius also adds **Open in Flashcard Genius** to the Obsidian file menu.
-
-- Right-click one Markdown file to load one deck.
-- Right-click a folder to load all valid Markdown decks below it.
-- Repeat the action on additional files or folders to append multiple decks to the same tab.
-- Right-click a folder containing only supported image files (`png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `avif`, or `bmp`) to create an image quiz.
-
-For an image quiz, use the image filename as the card name, the filename becomes the question shown on the answer side. Keep the image-quiz folder free of Markdown files and unrelated assets; folders containing Markdown are treated as Markdown-deck folders instead. Folder names determine the generated deck grouping.
-
-You can also use the command palette command **Open current note in Flashcard Genius** or configure a default folder in the plugin settings. Recursive imports show the populated Vault folder tree, with counts for each folder and its descendants. Select a folder name to browse or study its cards, or use its chevron to expand the tree. Overlapping imports identify files by their full Vault paths.
-
-An empty view defaults to **Getting started – Demo deck**, an offline sample with 12 English cards. Loading your own cards replaces the demo. Demo ratings stay in memory and its Stats view is separate from Vault decks. Turn off **Show demo deck when empty** in plugin settings to start with just the drop area.
-
-- - -
-
-## 📝 Markdown deck format
-
-Each deck needs an H1 title and one or more tables. Optional H2–H6 headings form a chapter tree in the Finder. Tables belong to the closest preceding chapter. The Finder shows chapters that contain cards or have descendants with cards, in document order. Cards appear as compact single-line labels with inline math, emphasis and code. The first column always contains the question. A difficulty column is optional and is recognised only when the **last column's header** is `⭐` or `*`. Matching ignores surrounding whitespace and emoji presentation variants such as `⭐️`. All other column names are arbitrary. Numbers in answer cells never identify a difficulty column.
-
-With a recognised final difficulty column, the columns between question and difficulty form the answer. Ratings from `1` to `5` work as before; empty or invalid ratings default to `0`. Without that header, **every column after the first contributes to the answer**, including the last one. Such cards have disabled rating controls and are treated as unrated (`0`) for sorting, statistics, and filtering. Star actions never change their Markdown or add a column. Import and export preserve whether a card has a difficulty column. Both formats can appear in the same deck, including under the same topic heading. Set **Table recognition** to **Only tables with a difficulty column** to keep ordinary knowledge tables out of Study and Library. **All compatible tables** is the default. Older labels such as `Stars`, `Rating` and `Difficulty` are ordinary answer headers. To use one of those columns for ratings, rename it to `⭐` or `*` in the note.
-
-Answer columns retain their order and are combined with blank lines; empty answer cells are skipped. Questions can contain Markdown images or Obsidian wiki images such as `![[bird.webp]]`. **Card size → Font size** adjusts the text on cards, including text and image cards.
-
-In Library and Study, each non-empty answer column is shown in its original order. Compact spacing separates answer columns. Paragraphs, images and formatting within a column are preserved. A single rule separates the prompt and answer when both appear together. On image prompts, subsequent answer sections all use 85% of the first section’s displayed font size. On text prompts, all answer sections use 85% of the fitted question font size.
-
-A question consisting solely of an image fills its frame as far as its aspect ratio permits. Its revealed Study face shows the answer without repeating the image. When an image is the answer, it appears on the revealed face.
-
-Only Library image-card answers use a two-stage layout. The first non-empty answer column fills the remaining initial viewport; all later columns start completely below its visible edge. Selecting the card enables scrolling through the same single content viewport to reach them. Selection changes, resizing/resetting the card and reopening the view start at the top. A single answer column does not create an artificial extra scroll area. Study keeps its usual reveal and scrolling behavior. The **Edit** toolbar button is available in both Library and Study and opens the source Markdown beside the plugin view.
-
-Text questions wrap between words and shrink to fit the available width and height in Library and Study. Automatic fitting stops at 10 px (or a smaller size explicitly chosen with the font control). Extremely long questions or unbreakable words can exceed this readable limit: an explicit **Read full question** button opens the complete Markdown question in a dialog, instead of silently hiding the rest or adding question-side scrolling. Essay-like image answers retain natural scrolling rather than shrinking whole paragraphs to an unreadable size.
-
-For example, `| ![[Blauer-Drache.webp]] | Blauer Drache | *Glaucus atlanticus* | Meeresschnecke | 3 |` under the headers `Frage`, `Deutsch`, `Latein`, `Zusatzinfo`, `⭐` displays “Blauer Drache”, “Glaucus atlanticus”, and “Meeresschnecke” as separate answer sections. The star value remains separate from the answer. Source Markdown and stored column data are unchanged.
+Start a note with an H1 deck title. Put the question in the first table column, followed by one or more answer columns. Optional H2–H6 headings form nested chapters. Tables belong to the preceding chapter. The Finder shows chapters with cards or with populated descendants.
 
 ```markdown
-# Neural Networks 💡
+# Marine life
 
-## Foundations
+## Reef inhabitants
 
-| Question | Answer | ⭐ |
+### Fish
+
+| Image | Common name | Scientific name | Trivia | ⭐ |
+| --- | --- | --- | --- | --- |
+| ![[Lionfish.jpg]] | **Lionfish** | *Pterois* | Its fan-like pectoral fins can help corner prey.<br>Also see [[Reef ecology]]. | 1 |
+
+### Ecology
+
+| Question | Answer | Trivia |
 | --- | --- | --- |
-| What is a target network? | A periodically updated network used to stabilise training. | 2 |
-| What does `Q(s, a)` represent? | The expected value of taking action `a` in state `s`. | 0 |
+| What is a trophic level? | An organism’s position in a food chain. | Primary producers occupy the first level. |
+```
 
-## Advanced topics
+Answer cells follow the original column order and empty cells are skipped. Cells support Markdown formatting and LaTeX through Obsidian’s renderer. Use `<br>` for line breaks and escape literal pipes as `\|`. The older heading-based format is also supported under **All compatible tables**.
 
-### Reinforcement learning
+### Difficulty and table recognition
 
-| Question | Answer | ⭐ |
-| --- | --- | --- |
-| What is experience replay? | A buffer that stores transitions for later training. | 3 |
+A difficulty column is recognised only when the **last header** is `⭐` or `*`. Surrounding whitespace and emoji presentation variants such as `⭐️` are accepted. Values `1`–`5` are ratings, and blank or invalid values count as unrated. Headers such as `Rating` or `Difficulty`, and numbers in answer cells, are ordinary answer data.
 
-## Cards without ratings
+Use **Stars** to show rating controls and click a star or press **1–5** on a selected card to rate it. The plugin writes the rating back to the existing final cell in the source note. Cards without a difficulty column are unrated and their ratings cannot be edited.
 
-| Question | Answer | Additional information |
-| --- | --- | --- |
-| What is experience replay? | A buffer that stores transitions. | Transitions are sampled for training. |
-| How many examples are in this batch? | Batch size | 5 |
+**Table recognition** defaults to **All compatible tables**. Choose **Only tables with a difficulty column** to load only tables marked with the final rating header.
 
-| Question | Answer |
+### Optional Trivia on image cards
+
+When the first cell consists of a single Markdown or Obsidian image embed, a `Trivia` header anywhere among the answer columns marks supplementary content. Header matching ignores case and surrounding whitespace. Keep at least one populated regular answer column. Empty Trivia cells add no controls. On text cards, a column named `Trivia` remains a regular answer column, as in the Ecology example.
+
+In **Library** and on revealed **Study** cards, click the info icon to replace the image with a theme-coloured Trivia panel. Click the panel to restore the image. Long supplements scroll within the picture area and retain Markdown and LaTeX formatting. Click a question image to enlarge it, or focus it and press Enter or Space. Click anywhere in the enlarged view or press Escape to close it. Trivia stays outside the active question and answer, and the card layout stays fixed when toggling it.
+
+## Browse, study, and review
+
+### Library and source editing
+
+Library shows questions and answers together. Select a card in the grid or Finder. The selection is shared with Study. Click **Edit** in either view to open the selected card’s source note beside the plugin. When the original table row can be verified, the editor scrolls to it and highlights it. If the row has changed or is ambiguous, Edit can locate the table or enclosing chapter instead. With no card selected, Edit opens the current deck’s note when it has a single identifiable source. Changes saved in the note refresh the loaded deck.
+
+### Study
+
+Click a card to select it and reveal its answer. Click it again or press **Space** on the selected card to turn it back. Use **Flip Cards** to start with all regular answer columns in their original order. Switching direction clears reveals and restores hidden cards. Image cards start with the question image normally and with the regular answer text when flipped. Once revealed, they use the same answer-and-image layout in both directions. Turning a card back or resetting Study closes its Trivia.
+
+**Hide Revealed** removes the currently revealed cards from the grid on demand. **Reset** restores all cards, their fronts, and their original order. Narrow panes offer the same commands in **Open study controls**.
+
+| Key | Action |
 | --- | --- |
-| What is a target network? | A periodically updated network. |
-```
+| **← / →** | Select the previous or next visible card. |
+| **↑ / ↓** | Move between grid rows using the current column count. |
+| **Space** | Flip the selected card in Study. |
+| **1–5** | Rate the selected card when it has a writable difficulty cell. |
 
-In the tables without ratings, “Additional information” and the numeric `5` remain answer content. Existing two-column tables and the older heading-based card format are also supported without ratings.
+The arrow keys and Finder selection leave revealed answers as they are. Shortcuts apply within Flashcard Genius and leave editing fields, dialogs, and card controls to handle their own input.
 
-Use normal Markdown in the cells: paragraphs, lists, emphasis, links, images, and mathematical notation rendered by Obsidian's Markdown renderer. Escape a literal pipe inside a cell as `\|`. Use `<br>` when you need a deliberate line break inside one table cell.
+### Stats
 
-### Plugin appearance settings
+Use **Stats** to review difficulty counts by deck and filter the card list. **Study filtered cards** starts a session with the filtered set. Click a row, or focus it and press **Enter** or **Space**, to open that card in Library and expand its Finder path.
 
-- **Hide difficulty column in Reading view** hides rating headers and cells in rendered notes.
-- **Hide difficulty column in Live Preview** hides rating headers and cells on native table widgets. Focusing a table temporarily shows all columns so Obsidian’s cell editor and keyboard navigation can work. Source Mode displays the raw table. Live Preview depends on the native widget markup and applies to tables Obsidian renders as widgets.
-- **Show answer column labels** shows the original headers above their corresponding non-empty sections, including when those sections become a Reverse prompt.
+### Layout and appearance
 
-All three settings default to off. The **Toggle difficulty column visibility** command controls both note views together. If either view is showing ratings, the command hides them in both views. The next invocation shows them in both.
+Use **Card size** to adjust the grid, card height, and **Font size**. The grid adapts to narrow panes. Use the theme picker to change colours.
 
+Text questions fit the available space. Where a text question and answer share a card, the question fits within roughly half the usable height and the answer follows a single divider. Long regular content can scroll on the selected card. Scrolling over other cards moves the grid.
 
-- - -
+Image cards place the regular answers above a single divider and show the original image below it. The first populated answer is emphasized and each additional answer uses 85% of its rendered font size. The text area fits its content up to half of the usable height. The font scales proportionally across answer columns to fit long lines or taller content, and explicit line breaks are preserved. The image uses the remaining space and keeps its aspect ratio.
 
-## 🧭 The three main views
+## Global settings
 
-### Library
+| Setting | Effect |
+| --- | --- |
+| **Default flashcard folder** | Loads decks from the chosen vault folder and its subfolders when opening the view. Use **Clear default flashcard folder** to remove the selection. |
+| **Table recognition** | Selects all compatible tables or only those with a recognised difficulty column. |
+| **Show demo deck when empty** | Shows the built-in guide when no user cards are loaded. On by default. |
+| **Show answer column labels** | Shows original headers above regular answer sections, including on flipped prompts. Off by default. |
+| **Hide difficulty column in Reading view** | Hides the rating header and cells in rendered notes. Off by default. |
+| **Hide difficulty column in Live Preview** | Hides the rating column in native table widgets while they are unfocused. Focusing a table restores the full widget for editing. Off by default. |
 
-Library is the source-aware overview of your loaded files. It renders every card, keeps topic groups visible, and lets you choose the order in which you work.
+Run **Flashcard Genius: Toggle difficulty column visibility** to control both note views together. When either view shows the column, the command hides it in both. The next invocation shows it in both. Source Mode continues to show the raw Markdown table.
 
-Click a Library card or a question in the left Finder to select it. A Study-card click selects and flips that card; repeated clicks flip it back and forth. The single selected card and Finder entry share a subtle highlight in the current theme. Selection stays synchronised between Finder, Library and Study. Arrow navigation and Finder selection preserve revealed answers independently. Image zoom and rating buttons never flip the card.
+## Installation and development
 
-**Edit** is available in both Library and Study. It opens the selected card's original Markdown note beside the plugin, reusing a neighbouring Markdown pane when possible. The plugin stays visible. Edit scrolls to the verified row and highlights it across the table. If the row changed or matching rows are ambiguous, Edit moves to the identifiable table or enclosing chapter without a row highlight. Without a selected card, Edit uses the current deck's source when it is unambiguous; if several files are possible, select a card first. Vault changes reload automatically.
-
-For Markdown cards with a recognised final difficulty header, difficulty stars are written back to the matching final difficulty cell, which must exist. For decks without a difficulty column, the **Stars** toolbar button is greyed out and disabled. Hover over it or focus it with the keyboard for a short hint: name the last column `⭐` or `*`. In mixed decks the button remains available, and cards without a difficulty column keep disabled rating controls.
-
-Image-deck cards do not support editing or stars in the plugin controls because they are generated directly from image files.
-
-### Study mode
-
-Study mode presents the front/question first. Click a card to select and flip it. Click the same card again, or press **Space**, to flip it back. Reduced-motion preferences disable the flip animation. Use **Reset** to return revealed cards to their fronts and restore the default order, and the **Library** button in the top bar to return to Library. Select a chapter name in the Finder to study all cards in that chapter and its descendants. Use the chevron to expand the chapter independently of the selection.
-
-**Flip Cards** switches the Study prompt to all populated answer columns in their original order, and reveals the original question. Switching direction clears reveals and restores hidden cards while keeping the current order. **Hide Revealed** removes the currently revealed cards from the grid on demand. Newly revealed cards stay visible until the next click. **Reset** restores all cards. The Study footer keeps keyboard shortcuts visible while the grid scrolls. Narrow panes put the commands in **Open study controls** when needed.
-
-The **Card size** control lets you choose the number of cards per row and card height. Your cards-per-row choice stays in effect when switching between Library and Study while the plugin view is open. The layout adapts to the available width; on a very narrow screen it uses one column.
-
-Only the selected card scrolls internally when its content is long. Wheel, trackpad and touch gestures over other cards scroll the surrounding card grid. Changing selection resets internal scroll positions; this does not change which answers are revealed.
-
-With a card selected, **Left/Right** select the previous/next displayed card. **Up/Down** move between grid rows using the current column count, filters and sort order. In both Library and Study, **1–5** assign the selected card's difficulty through the existing star persistence; cards without a writable rating column cannot save ratings. Space flips a card only in Study. Shortcuts apply only inside the Flashcard Genius view and are ignored in inputs, editors and dialogs.
-
-### Stats mode
-
-Stats shows how many cards each deck contains at every difficulty level. Select a deck or difficulty slice to filter the card list, read the matching questions and answers, and start a study session with the filtered set. Click a card row or press Enter on it to open the corresponding card in Library and expand its Finder path.
-
-- - -
-
-## 🎨 Themes and responsive layout
-
-Choose from the available colour themes in the top bar. The interface adapts its card grid, sidebar, and controls to the available width. Obsidian's interface, text, and monospace font variables are used so the plugin follows your vault's typography.
-
-- - -
-
-## 🔒 Offline and privacy
-
-Flashcard Genius works locally inside your Obsidian vault.
-
-```text
-Flashcard Genius does not initiate network requests and does not transmit
-notes, flashcards, settings, or usage data to external services.
-
-The plugin does not use telemetry, analytics, remote fonts, update checks,
-advertising, or external APIs.
-```
-
-Markdown files and local image assets are read through Obsidian's Vault APIs. Settings are stored through Obsidian's plugin data storage. The plugin does not require an account or API key. Documentation links in this README are ordinary links; if you open one manually, Obsidian or your operating system may handle it.
-
-- - -
-
-## 🛠️ Development
-
-This repository is the canonical source for plugin development and community releases. The previous `Storm-131/Flashcard_Genius` repository is a historical reference; new changes belong here. The plugin source is in `src/`, with local npm workspaces in `packages/core/` and `packages/ui/`. The browser preview in `web/` exercises the same UI component as Obsidian.
-
-Requirements: Node.js 24 or newer and npm (`.nvmrc` selects Node 24).
+Requires Obsidian 1.7.2 or newer. To build locally, use Node.js 24 or newer:
 
 ```bash
 npm ci
 npm run build
 ```
 
-The production build creates exactly `dist/main.js`, `dist/manifest.json`, and `dist/styles.css`. Generated builds are ignored by Git; the release workflow builds them from the tagged source.
+Copy `main.js`, `manifest.json`, and `styles.css` from `dist/` to `<your-vault>/.obsidian/plugins/flashcard-genius/`. Reload Obsidian and enable **Flashcard Genius** under **Settings → Community plugins**. You can also use those three files from a published plugin release.
 
-Available checks and preview:
+Markdown and local images are read through Obsidian. Settings are stored locally through Obsidian’s plugin data storage. The plugin requires no account and sends no deck data to an external service.
 
-```bash
-npm test
-npm run typecheck
-npm run typecheck:web
-git diff --check
-npx playwright install chromium
-npm run release:verify
-npm run dev:preview
-```
-
-The repository has no separate lint runner. The type checks and Git whitespace check are available without adding tooling.
-
-The repository currently uses version **1.1.0** in the manifest and workspace packages. For a future patch, `npm run release:prepare -- patch` updates the manifest, compatibility history, workspace versions and lockfile locally without Git operations.
-
-The tag-triggered GitHub Actions workflow validates the exact version and repository, runs all tests and production builds, then publishes the three plugin assets. It refuses to replace an existing release. Tags use the exact version without a `v` prefix.
-
-The [1.0.3 review notes](docs/review-1.0.3.md) and [1.0.2 migration guide](docs/migration-1.0.2.md) document earlier development and release work.
-
-- - -
-
-## 📄 License
-
-Flashcard Genius is licensed under the [MIT License](LICENSE). Third-party notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Licensed under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).

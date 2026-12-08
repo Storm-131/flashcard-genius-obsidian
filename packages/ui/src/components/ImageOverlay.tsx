@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 interface Props {
@@ -19,10 +19,6 @@ export default function ImageOverlay({ src, alt, onClose }: Props) {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
-  const closeFromBackdrop = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) onClose()
-  }
-
   return createPortal(
     <div
       ref={dialogRef}
@@ -31,10 +27,13 @@ export default function ImageOverlay({ src, alt, onClose }: Props) {
       aria-modal="true"
       aria-label={`Enlarged view: ${alt}`}
       tabIndex={-1}
-      onClick={closeFromBackdrop}
+      onClick={event => {
+        event.stopPropagation()
+        onClose()
+      }}
     >
       <div className="image-overlay-content">
-        <img src={src} alt={alt} onClick={onClose} />
+        <img src={src} alt={alt} />
       </div>
     </div>,
     document.querySelector('.flashcard-genius-root') ?? document.body,

@@ -5,6 +5,7 @@ export interface Card {
   question: string
   answer: string
   answerParts?: CardAnswerPart[]
+  triviaParts?: CardAnswerPart[]
   answerColumnLabels?: string[]
   imageAsQuestion?: boolean
   tags: string[]

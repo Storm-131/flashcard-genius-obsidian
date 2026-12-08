@@ -8,7 +8,7 @@ import { createDemoDeck } from './demoDeck'
 import { FinderMath } from './FinderMath'
 import { getDroppedMarkdown } from './vaultDrop'
 import type { HighlightSourceRow } from './sourceRowHighlight'
-import { openMarkdownSourceBesidePlugin } from './cardSource'
+import { cancelSourceNavigation, openMarkdownSourceBesidePlugin } from './cardSource'
 import { persistCardDifficulty, StarConflictError } from './starPersistence'
 import { DEFAULT_SETTINGS, type FlashcardGeniusSettings } from './settings'
 import {
@@ -163,6 +163,7 @@ export class FlashcardGeniusView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    cancelSourceNavigation(this.leaf)
     for (const timer of this.modifyTimers.values()) window.clearTimeout(timer)
     for (const timer of this.ownWriteTimers.values()) window.clearTimeout(timer)
     this.modifyTimers.clear()

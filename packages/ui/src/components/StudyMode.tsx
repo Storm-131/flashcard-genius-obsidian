@@ -13,6 +13,9 @@ import DifficultyStars from "./DifficultyStars"
 import StarsToggleButton from "./StarsToggleButton"
 import MarkdownContent from "./MarkdownContent"
 import CardAnswer, { AnswerAsQuestion, AnswerColumnLabels } from "./CardAnswer"
+import ImageCardLayout from "./ImageCardLayout"
+import CardQuestionImage from "./CardQuestionImage"
+import { isImageOnlyQuestion } from "@flashcard-genius/core/markdownImage"
 import CardQuestion from "./CardQuestion"
 import useFitAnswerText from "./useFitAnswerText"
 import useCardNavigation from "./useCardNavigation"
@@ -104,9 +107,13 @@ export function StudyCard({
   const studyImage = card.imageAsQuestion ? extractMarkdownImages(card.answer)[0]?.raw : undefined
   const forwardQuestion = studyImage ?? card.question
   const forwardAnswer = studyImage ? card.question : card.answer
+  const isImageCard = isImageOnlyQuestion(forwardQuestion)
+  const showRating = showStars && supportsStudyRating(card)
   const questionContent = reverse ? forwardAnswer : forwardQuestion
   const answerContent = reverse ? forwardQuestion : forwardAnswer
   const questionImages = extractMarkdownImages(questionContent)
+  const answerImages = reverse ? extractMarkdownImages(answerContent) : []
+  const reverseImageAnswer = answerImages.length === 1 && answerContent.trim() === answerImages[0].raw
   const isImageQuestion = questionImages.length > 0
   const showAnswerSectionsOnFront = reverse && !studyImage
   const showLabels = useContext(AnswerColumnLabels)
@@ -116,14 +123,14 @@ export function StudyCard({
     hasVisibleLabel || questionImages.length > 1 ||
     questionContent.trim() !== questionImages[0].raw
   )
-  const { ref: typographyRef, overflow: questionOverflow } = useFitAnswerText(
-    questionContent, !isImageQuestion || mixedImageQuestion, fontScale, mixedImageQuestion ? "mixed-question" : "question",
+  const typographyRef = useFitAnswerText(
+    questionContent, !isImageCard && (!isImageQuestion || mixedImageQuestion), fontScale, "question",
   )
   const questionSections = showAnswerSectionsOnFront
     ? <AnswerAsQuestion card={card} markdownContext={markdownContext} sourcePath={sourcePath} />
     : undefined
   const textQuestion = (
-    <CardQuestion content={questionContent} overflow={questionOverflow} markdownContext={markdownContext} sourcePath={sourcePath}>
+    <CardQuestion content={questionContent} markdownContext={markdownContext} sourcePath={sourcePath}>
       {questionSections}
     </CardQuestion>
   )
@@ -133,7 +140,7 @@ export function StudyCard({
       ref={typographyRef}
       className={`flip-card${isSelected ? " is-card-selected" : ""}`}
       aria-current={isSelected ? "true" : undefined}
-      data-card-kind={isImageQuestion ? "image" : "text"}
+      data-card-kind={isImageCard || isImageQuestion ? "image" : "text"}
       data-card-id={card.id}
       data-study-direction={reverse ? "reverse" : "forward"}
       onPointerDown={(event) => {
@@ -198,13 +205,19 @@ export function StudyCard({
           >
             {studyImage && !reverse ? "Image question" : "Question"}
           </div>
-          <div
+          {isImageCard && reverse ? (
+            <div className="card-content-viewport image-card-prompt">
+              <div className="image-card-text">
+                <CardAnswer card={card} content={forwardAnswer} useSourceColumns={!studyImage}
+                  imageQuestion fontScale={fontScale} markdownContext={markdownContext} sourcePath={sourcePath} />
+              </div>
+            </div>
+          ) : <div
             className="card-content-viewport"
             style={{
               flex: 1,
               minHeight: 0,
-              overflowY: "auto",
-              paddingBottom: isImageQuestion ? 0 : "28px",
+              overflowY: "clip",
               paddingRight: "3px",
               display: "flex",
               flexDirection: "column",
@@ -212,17 +225,20 @@ export function StudyCard({
             }}
           >
             <div
-              className={mixedImageQuestion ? "study-mixed-question" : isImageQuestion ? "study-image-question" : "study-text-question"}
+              className={mixedImageQuestion ? "study-mixed-question card-question-text" : isImageQuestion ? "study-image-question" : "study-text-question"}
               data-fit-question={mixedImageQuestion ? '' : undefined}
             >
               {!isImageQuestion ? textQuestion : (mixedImageQuestion ? questionSections : undefined) ?? (
-                <MarkdownContent content={questionContent} markdownContext={markdownContext} sourcePath={sourcePath}
-                  className={mixedImageQuestion ? undefined : "image-question-content"} />
+                isImageCard && !reverse
+                  ? <CardQuestionImage content={questionContent} markdownContext={markdownContext} sourcePath={sourcePath}
+                      className="image-question-content" tabIndex={isFlipped ? -1 : 0} />
+                  : <MarkdownContent content={questionContent} markdownContext={markdownContext} sourcePath={sourcePath}
+                      className={mixedImageQuestion ? undefined : "image-question-content"} />
               )}
 
             </div>
-          </div>
-          {showStars && supportsStudyRating(card) && (
+          </div>}
+          {showRating && (
             <DifficultyStars
               value={card.difficulty ?? 0}
               onChange={onDifficultyChange}
@@ -249,19 +265,22 @@ export function StudyCard({
             boxShadow: "0 2px 10px rgba(79,70,229,0.25)",
           }}
         >
-          {questionContent && !isImageQuestion && (
+          {!isImageCard && questionContent && !isImageQuestion && (
             <>
               <div className="card-heading">{textQuestion}</div>
               <div className="study-answer-divider" aria-hidden="true" />
             </>
           )}
-          <div
-            className="card-content-viewport"
+          {isImageCard ? (
+            <ImageCardLayout card={card} content={forwardAnswer} image={forwardQuestion} enableTrivia={isFlipped} imageTabIndex={isFlipped ? 0 : -1}
+              useSourceColumns={!studyImage} fontScale={fontScale} markdownContext={markdownContext} sourcePath={sourcePath} />
+          ) : <div
+            className={reverseImageAnswer ? "card-content-viewport study-reverse-image-answer" : "card-content-viewport"}
             style={{
               flex: 1,
               minHeight: 0,
               overflowY: "auto",
-              paddingBottom: "28px",
+              paddingBottom: reverseImageAnswer && !showRating ? 0 : "28px",
               paddingRight: "3px",
               display: "flex",
               flexDirection: "column",
@@ -276,8 +295,8 @@ export function StudyCard({
               markdownContext={markdownContext}
               sourcePath={sourcePath}
             />
-          </div>
-          {showStars && supportsStudyRating(card) && (
+          </div>}
+          {showRating && (
             <DifficultyStars
               value={card.difficulty ?? 0}
               onChange={onDifficultyChange}

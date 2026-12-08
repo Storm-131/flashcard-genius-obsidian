@@ -35,7 +35,7 @@ describe('vault Markdown import', () => {
     expect(data.decks[0]).toMatchObject({ name: 'Getting started – Demo deck' })
     expect(data.decks[0].sourceFileName).toBeUndefined()
     expect(data.cards).toHaveLength(12)
-    expect(data.cards.some(card => card.question.includes('data:image/svg+xml,'))).toBe(true)
+    expect(data.cards.every(card => !card.question.includes('![') && !card.answer.includes('!['))).toBe(true)
     expect(data.cards.some(card => card.hasDifficultyColumn === false)).toBe(true)
   })
   it('retains rating support per card and source when loading mixed tables', async () => {

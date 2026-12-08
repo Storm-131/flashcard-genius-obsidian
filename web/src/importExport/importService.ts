@@ -13,7 +13,7 @@ export function parseMarkdownSources(files: MarkdownSourceFile[]): DeckDocument[
 export function validateImportBundleImages(bundle: ImportBundle): void {
   const availableImages = new Set(bundle.images.map(image => image.path.replace(/^\.\//, '').replace(/^\//, '')))
   const missingImages = bundle.decks.flatMap(deck => deck.topics.flatMap(topic => topic.cards.flatMap(card =>
-    [...extractMarkdownImages(card.question), ...extractMarkdownImages(card.answer)]
+    [card.question, card.answer, ...(card.triviaParts ?? []).map(part => part.content)].flatMap(extractMarkdownImages)
       .map(image => image.path.replace(/^\.\//, '').replace(/^\//, ''))
       .filter(path => path.startsWith('img/') && !availableImages.has(path)))))
 
@@ -44,6 +44,10 @@ export function installImportedImages(bundle: ImportBundle, storage: ImageStorag
           question: rewriteMarkdownImagePaths(card.question, pathMapping),
           answer: rewriteMarkdownImagePaths(card.answer, pathMapping),
           answerParts: card.answerParts?.map(part => ({
+            ...part,
+            content: rewriteMarkdownImagePaths(part.content, pathMapping),
+          })),
+          triviaParts: card.triviaParts?.map(part => ({
             ...part,
             content: rewriteMarkdownImagePaths(part.content, pathMapping),
           })),

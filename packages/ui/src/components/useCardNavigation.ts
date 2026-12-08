@@ -34,7 +34,7 @@ export default function useCardNavigation({ containerRef, groups, columns, selec
       const key = event as KeyboardEvent
       const target = key.target
       if (key.defaultPrevented || key.isComposing || key.altKey || key.ctrlKey || key.metaKey || key.shiftKey || !(target instanceof Element)) return
-      if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .monaco-editor, [role="dialog"], dialog, .modal')) return
+      if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .monaco-editor, [role="dialog"], dialog, .modal, .image-card-trivia')) return
       if (target.closest('a, button') && !target.closest('.sidebar-card-preview')) return
       const focusedCardId = key.key === ' ' && onFlip && target === target.ownerDocument.activeElement
         ? (target as HTMLElement).dataset.cardId : undefined

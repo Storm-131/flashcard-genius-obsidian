@@ -29,7 +29,8 @@ export function prepareDeckExport(documents: DeckDocument[], storage: ImageStora
   for (const document of documents) {
     for (const topic of document.topics) {
       for (const card of topic.cards) {
-        for (const image of [...extractMarkdownImages(card.question), ...extractMarkdownImages(card.answer)]) {
+        const markdown = [card.question, card.answer, ...(card.triviaParts ?? []).map(part => part.content)]
+        for (const image of markdown.flatMap(extractMarkdownImages)) {
           const normalizedPath = image.path.replace(/^\.\//, '')
           if (pathMapping.has(normalizedPath)) continue
           const asset = storage.get(normalizedPath)
@@ -59,6 +60,10 @@ export function prepareDeckExport(documents: DeckDocument[], storage: ImageStora
         question: rewriteMarkdownImagePaths(card.question, pathMapping),
         answer: rewriteMarkdownImagePaths(card.answer, pathMapping),
         answerParts: card.answerParts?.map(part => ({
+          ...part,
+          content: rewriteMarkdownImagePaths(part.content, pathMapping),
+        })),
+        triviaParts: card.triviaParts?.map(part => ({
           ...part,
           content: rewriteMarkdownImagePaths(part.content, pathMapping),
         })),

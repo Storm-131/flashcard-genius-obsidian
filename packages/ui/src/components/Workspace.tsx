@@ -10,15 +10,16 @@ import {
 } from "react"
 import DifficultyStars from "./DifficultyStars"
 import StarsToggleButton from "./StarsToggleButton"
-import MarkdownContent from "./MarkdownContent"
 import CardAnswer from "./CardAnswer"
 import CardQuestion from "./CardQuestion"
+import ImageCardLayout from "./ImageCardLayout"
 import useFitAnswerText from "./useFitAnswerText"
 import useCardNavigation from "./useCardNavigation"
 import DeferredGridCard, { deferredGridThreshold } from "./DeferredGridCard"
 import CardFontSizeControl, { useCardFontSize } from "./CardFontSizeControl"
 import useCardColumns, { type CardColumns } from "./useCardColumns"
-import { hasMarkdownImages } from "../images/markdownImages"
+import { extractMarkdownImages, hasMarkdownImages } from "../images/markdownImages"
+import { isImageOnlyQuestion } from "@flashcard-genius/core/markdownImage"
 import type { Card, Deck, DeckTopic, SortOrder } from "../types"
 import type { MarkdownRenderContext } from "../markdownRenderer"
 
@@ -252,8 +253,11 @@ function CardItem({
     overflow: "hidden",
   }
   const cardHasImage = hasMarkdownImages(card.answer)
-  const questionHasImage = hasMarkdownImages(card.question)
-  const { ref: typographyRef, overflow: questionOverflow } = useFitAnswerText(card.question, !questionHasImage && !isSelected, fontScale, "question")
+  const questionImages = extractMarkdownImages(card.question)
+  const questionHasImage = questionImages.length > 0
+  const imageOnlyQuestion = isImageOnlyQuestion(card.question)
+  const showRating = showStars && (!cardHasImage || card.hasDifficultyColumn === true)
+  const typographyRef = useFitAnswerText(card.question, !imageOnlyQuestion && !isSelected, fontScale, "question")
 
   const questionContent = isSelected ? (
     <textarea
@@ -273,23 +277,8 @@ function CardItem({
       }}
       aria-label="Edit card front"
     />
-  ) : !questionHasImage ? (
-    <CardQuestion content={card.question} overflow={questionOverflow} markdownContext={markdownContext} sourcePath={sourcePath} />
   ) : (
-    <MarkdownContent
-      content={card.question}
-      allowImages
-      markdownContext={markdownContext}
-      sourcePath={sourcePath}
-      className={questionHasImage ? "library-image-question" : undefined}
-      style={{
-        fontSize: `calc(${13 * fontScale}px * var(--card-text-base-scale, 1.125))`,
-        fontWeight: 500,
-        color: "#111110",
-        lineHeight: "1.45",
-        marginBottom: "10px",
-      }}
-    />
+    <CardQuestion content={card.question} markdownContext={markdownContext} sourcePath={sourcePath} />
   )
   const questionDivider = (
     <div
@@ -314,7 +303,7 @@ function CardItem({
       data-card-id={card.id}
       aria-current={isActive ? "true" : undefined}
       tabIndex={0}
-      data-card-kind={questionHasImage ? "image" : "text"}
+      data-card-kind={imageOnlyQuestion ? "image" : "text"}
       onClick={event => {
         if ((event.target as Element).closest('a, button, input, textarea, .image-overlay')) return
         event.currentTarget.focus({ preventScroll: true })
@@ -346,7 +335,7 @@ function CardItem({
           background: "#FFFFFF",
           borderRadius: "10px",
           border: isSelected ? "2px solid #4F46E5" : undefined,
-          padding: isSelected ? "15px" : questionHasImage ? 0 : "16px",
+          padding: isSelected ? "15px" : imageOnlyQuestion ? 0 : "16px",
           "--card-font-scale": fontScale,
           cursor: "pointer",
           transition: "all 0.15s",
@@ -393,13 +382,17 @@ function CardItem({
         />
       )}
 
-      {!questionHasImage && (
+      {!imageOnlyQuestion && (
         <>
           <div className="card-heading">{questionContent}</div>
           {questionDivider}
         </>
       )}
-      <div
+      {imageOnlyQuestion && !isSelected ? (
+        <ImageCardLayout card={card} content={card.answer} image={card.question}
+          fontScale={fontScale} markdownContext={markdownContext} sourcePath={sourcePath ?? ""}
+          reserveControls={showRating || !immutable || (!readOnly && cardHasImage)} />
+      ) : <div
         className="card-content-viewport"
         style={{
           flex: 1,
@@ -411,7 +404,7 @@ function CardItem({
           flexDirection: "column",
         }}
       >
-        {questionHasImage && (
+        {imageOnlyQuestion && (
           <>
             {questionContent}
             {questionDivider}
@@ -438,15 +431,14 @@ function CardItem({
             card={card}
             content={card.answer}
             imageQuestion={questionHasImage}
-            libraryImageAnswer={questionHasImage}
             fontScale={fontScale}
             markdownContext={markdownContext}
             sourcePath={sourcePath ?? ""}
           />
         )}
-      </div>
+      </div>}
 
-      {showStars && (!cardHasImage || card.hasDifficultyColumn === true) && (
+      {showRating && (
         <DifficultyStars
           value={card.difficulty ?? 0}
           onChange={onDifficultyChange}

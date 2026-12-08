@@ -1,16 +1,16 @@
-import { TFile, type App } from 'obsidian'
+import { TFile, TFolder, type App } from 'obsidian'
 import type { VaultSelection } from './vaultLoader'
 
 // Obsidian's native File Explorer exposes its current internal drag here.
-type FileDrag = { type: 'file'; file: unknown } | { type: 'files'; files: unknown[] }
+type FileDrag = { type: 'file' | 'folder'; file: unknown } | { type: 'files'; files: unknown[] }
 
 export function getDroppedMarkdown(app: App, transfer?: DataTransfer | null): VaultSelection[] {
   const drag = (app as App & { dragManager?: { draggable?: FileDrag } }).dragManager?.draggable
-  const files = drag?.type === 'file' ? [drag.file]
+  const files = drag?.type === 'file' || drag?.type === 'folder' ? [drag.file]
     : drag?.type === 'files' && Array.isArray(drag.files) ? drag.files : []
   const paths = new Set<string>()
   for (const file of files) {
-    if (file instanceof TFile) paths.add(file.path)
+    if (file instanceof TFile || file instanceof TFolder) paths.add(file.path)
   }
   if (!paths.size && transfer) {
     const uriList = transfer.getData('text/uri-list') || transfer.getData('text/plain')
@@ -25,8 +25,9 @@ export function getDroppedMarkdown(app: App, transfer?: DataTransfer | null): Va
       }
     }
   }
-  return [...paths].flatMap(path => {
+  return [...paths].flatMap((path): VaultSelection[] => {
     const file = app.vault.getAbstractFileByPath(path)
+    if (file instanceof TFolder) return [{ kind: 'folder', path: file.path }]
     return file instanceof TFile && file.extension.toLowerCase() === 'md' ? [{ kind: 'file', path: file.path }] : []
   })
 }

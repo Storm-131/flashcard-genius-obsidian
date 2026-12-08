@@ -411,7 +411,7 @@ export default function Sidebar({
             title={cardReferenceName(card)}
             onMouseEnter={event => event.currentTarget.classList.add('is-hovered')}
             onMouseLeave={event => event.currentTarget.classList.remove('is-hovered')}
-            style={{ width: '100%', border: 'none', color: '#6B6560', cursor: 'grab', padding: '4px 5px 4px 18px', textAlign: 'left', fontFamily: 'inherit', fontSize: 'calc(11px * var(--app-ui-font-scale, 1.125))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            style={{ width: '100%', border: 'none', cursor: 'grab', padding: '4px 5px 4px 18px', textAlign: 'left', fontFamily: 'inherit', overflow: 'hidden', textOverflow: 'ellipsis' }}
           >
             <InlineMarkdown content={cardReferenceMarkdown(card)} renderMath={renderInlineMath} />
           </button>
@@ -709,7 +709,7 @@ export default function Sidebar({
                 title="Restore to its original position"
                 onMouseEnter={event => event.currentTarget.classList.add('is-hovered')}
                 onMouseLeave={event => event.currentTarget.classList.remove('is-hovered')}
-                style={{ width: '100%', border: 'none', color: '#6B6560', cursor: 'pointer', padding: '4px 5px', textAlign: 'left', fontFamily: 'inherit', fontSize: 'calc(11px * var(--app-ui-font-scale, 1.125))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                style={{ width: '100%', border: 'none', color: '#6B6560', cursor: 'pointer', padding: '4px 5px', textAlign: 'left', fontFamily: 'inherit', overflow: 'hidden', textOverflow: 'ellipsis' }}
               >
                 ↩ {cardReferenceName(card)}
               </button>

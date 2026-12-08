@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useImageAssets } from '../images/ImageAssetsContext'
 import ImageOverlay from './ImageOverlay'
+
+export const ImageZoomControls = createContext(true)
 
 interface Props {
   path: string
@@ -8,6 +10,7 @@ interface Props {
 }
 
 export default function MarkdownImage({ path, alt }: Props) {
+  const showZoom = useContext(ImageZoomControls)
   const { resolver } = useImageAssets()
   const [src, setSrc] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
@@ -44,7 +47,7 @@ export default function MarkdownImage({ path, alt }: Props) {
         alt={accessibleAlt}
         onError={() => setMissing(true)}
       />
-      <button
+      {showZoom && <button
         type="button"
         className="markdown-image-zoom"
         aria-label={`Enlarge image: ${accessibleAlt}`}
@@ -58,7 +61,7 @@ export default function MarkdownImage({ path, alt }: Props) {
           <circle cx="4.7" cy="4.7" r="3" stroke="currentColor" strokeWidth="1.1" />
           <path d="M7 7l2.4 2.4" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
         </svg>
-      </button>
+      </button>}
       {overlayOpen && <ImageOverlay src={src} alt={accessibleAlt} onClose={closeOverlay} />}
     </span>
   )

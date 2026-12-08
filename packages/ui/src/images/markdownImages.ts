@@ -1,3 +1,5 @@
+import { markdownImagePattern as imagePattern } from '@flashcard-genius/core/markdownImage'
+
 export interface MarkdownImageReference {
   alt: string
   path: string
@@ -6,7 +8,7 @@ export interface MarkdownImageReference {
   end: number
 }
 
-const markdownImagePattern = /!\[([^\]]*)\]\(([^)\n]+)\)|!\[\[([^\]\n]+)\]\]/g
+const markdownImagePattern = new RegExp(imagePattern, 'g')
 
 function imageParts(alt: string | undefined, path: string | undefined, wiki: string | undefined) {
   if (wiki !== undefined) {

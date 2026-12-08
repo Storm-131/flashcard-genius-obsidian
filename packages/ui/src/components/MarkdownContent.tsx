@@ -1,5 +1,5 @@
-import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import MarkdownImage from './MarkdownImage'
+import { Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import MarkdownImage, { ImageZoomControls } from './MarkdownImage'
 import { extractMarkdownImages, stripMarkdownImages } from '../images/markdownImages'
 import ImageOverlay from './ImageOverlay'
 import { FallbackMathContext, type FallbackMathRenderer, type MarkdownRenderContext } from '../markdownRenderer'
@@ -11,6 +11,8 @@ interface Props {
   allowImages?: boolean
   markdownContext?: MarkdownRenderContext
   sourcePath?: string
+  rootProps?: HTMLAttributes<HTMLDivElement>
+  showImageZoom?: boolean
 }
 
 const inlinePattern = /(!\[\[[^\]\n]+\]\]|!\[[^\]]*\]\([^)\n]+\)|\*\*[^*]+\*\*|__[^_]+__|\+\+[^+]+\+\+|\*[^*]+\*|_[^_]+_|`[^`]+`|\[[^\]]+\]\([^)]+\)|\\\([\s\S]*?\\\)|\$[^$\n]+\$)/g
@@ -27,7 +29,7 @@ function renderInlineMath(part: string, index: number, renderMath: FallbackMathR
   return <span key={index} className="inline-math">{renderMath(expression)}</span>
 }
 
-function renderInline(text: string, allowImages: boolean, renderMath: FallbackMathRenderer | null, allowLinks = true): ReactNode[] {
+function renderInline(text: string, allowImages: boolean, renderMath: FallbackMathRenderer | null, allowLinks = true, plain = false): ReactNode[] {
   return text.split(inlinePattern).filter(Boolean).map((part, index) => {
     const math = renderInlineMath(part, index, renderMath)
     if (math) return math
@@ -36,11 +38,16 @@ function renderInline(text: string, allowImages: boolean, renderMath: FallbackMa
       if (!image || !allowImages) return part
       return <MarkdownImage key={index} alt={image.alt} path={image.path} />
     }
-    if (part.length > 4 && ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__')))) return <strong key={index}>{renderInline(part.slice(2, -2), allowImages, renderMath, allowLinks)}</strong>
-    if (part.length > 4 && part.startsWith('++') && part.endsWith('++')) return <u key={index}>{renderInline(part.slice(2, -2), allowImages, renderMath, allowLinks)}</u>
-    if (part.length > 2 && ((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_')))) return <em key={index}>{renderInline(part.slice(1, -1), allowImages, renderMath, allowLinks)}</em>
+    const decorate = (Tag: 'strong' | 'em' | 'u', count: number) => {
+      const children = renderInline(part.slice(count, -count), allowImages, renderMath, allowLinks, plain)
+      return plain ? <Fragment key={index}>{children}</Fragment> : <Tag key={index}>{children}</Tag>
+    }
+    if (part.length > 4 && ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__')))) return decorate('strong', 2)
+    if (part.length > 4 && part.startsWith('++') && part.endsWith('++')) return decorate('u', 2)
+    if (part.length > 2 && ((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_')))) return decorate('em', 1)
     if (part.startsWith('`') && part.endsWith('`')) {
-      return <code key={index} style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.9em' }}>{part.slice(1, -1)}</code>
+      const code = part.slice(1, -1)
+      return plain ? code : <code key={index} style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.9em' }}>{code}</code>
     }
     if (part.startsWith('[')) {
       const match = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
@@ -51,7 +58,7 @@ function renderInline(text: string, allowImages: boolean, renderMath: FallbackMa
           <a key={index} href={safeHref} target="_blank" rel="noreferrer" onClick={event => event.stopPropagation()}>
             {renderInline(label, allowImages, renderMath)}
           </a>
-        ) : <span key={index}>{renderInline(label, allowImages, renderMath, false)}</span>
+        ) : <span key={index}>{renderInline(label, allowImages, renderMath, false, plain)}</span>
       }
     }
     return part
@@ -63,7 +70,7 @@ export const InlineMarkdown = memo(function InlineMarkdown({ content, renderMath
   renderMath?: FallbackMathRenderer
 }) {
   const fallbackMath = useContext(FallbackMathContext)
-  return <>{renderInline(content, false, renderMath ?? fallbackMath, false)}</>
+  return <>{renderInline(content, false, renderMath ?? fallbackMath, false, true)}</>
 })
 
 function renderFallback(content: string, allowImages: boolean, renderMath: FallbackMathRenderer | null) {
@@ -138,7 +145,7 @@ function prepareNativeMarkdown(markdown: string): string {
   return stripRemoteImages(markdown)
 }
 
-function addImageZoomControls(element: HTMLElement, onOpen: (src: string, alt: string) => void): () => void {
+function addImageZoomControls(element: HTMLElement, onOpen?: (src: string, alt: string) => void): () => void {
   const cleanups: Array<() => void> = []
 
   for (const image of Array.from(element.querySelectorAll('img'))) {
@@ -159,6 +166,7 @@ function addImageZoomControls(element: HTMLElement, onOpen: (src: string, alt: s
     }
     parent.insertBefore(wrapper, image)
     wrapper.appendChild(image)
+    if (!onOpen) continue
 
     const button = createEl('button')
     button.className = 'markdown-image-zoom'
@@ -181,7 +189,7 @@ function addImageZoomControls(element: HTMLElement, onOpen: (src: string, alt: s
   return () => cleanups.forEach(cleanup => cleanup())
 }
 
-export default function MarkdownContent({ content, style, className, allowImages = true, markdownContext, sourcePath = '' }: Props) {
+export default function MarkdownContent({ content, style, className, allowImages = true, markdownContext, sourcePath = '', rootProps, showImageZoom = true }: Props) {
   const renderMath = useContext(FallbackMathContext)
   const markdownElementRef = useRef<HTMLDivElement>(null)
   const [overlayImage, setOverlayImage] = useState<{ src: string; alt: string } | null>(null)
@@ -200,7 +208,7 @@ export default function MarkdownContent({ content, style, className, allowImages
       if (disposed) return
       return markdownContext.render(markdownContext.app, markdown, element, sourcePath, renderComponent)
     }).then(() => {
-      if (!disposed && allowImages) removeImageZoomControls = addImageZoomControls(element, (src, alt) => setOverlayImage({ src, alt }))
+      if (!disposed && allowImages) removeImageZoomControls = addImageZoomControls(element, showImageZoom ? (src, alt) => setOverlayImage({ src, alt }) : undefined)
     }).catch(() => {
       if (!disposed) element.textContent = content
     })
@@ -211,16 +219,16 @@ export default function MarkdownContent({ content, style, className, allowImages
       element.replaceChildren()
       if (renderComponent !== markdownContext.component) markdownContext.component.removeChild(renderComponent)
     }
-  }, [allowImages, content, markdownContext, sourcePath])
+  }, [allowImages, content, markdownContext, sourcePath, showImageZoom])
 
   if (markdownContext) {
     return (
       <>
-        <div ref={markdownElementRef} className={`markdown-content${className ? ` ${className}` : ''}`} style={style} />
+        <div {...rootProps} ref={markdownElementRef} className={`markdown-content${className ? ` ${className}` : ''}`} style={style} />
         {overlayImage && <ImageOverlay src={overlayImage.src} alt={overlayImage.alt} onClose={() => setOverlayImage(null)} />}
       </>
     )
   }
 
-  return <div className={`markdown-content${className ? ` ${className}` : ''}`} style={style}>{renderFallback(content, allowImages, renderMath)}</div>
+  return <div {...rootProps} className={`markdown-content${className ? ` ${className}` : ''}`} style={style}><ImageZoomControls.Provider value={showImageZoom}>{renderFallback(content, allowImages, renderMath)}</ImageZoomControls.Provider></div>
 }

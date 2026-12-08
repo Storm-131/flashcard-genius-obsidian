@@ -33,7 +33,7 @@ describe('opening Markdown beside the plugin', () => {
     await openMarkdownSourceBesidePlugin(app, pluginLeaf, 'Deck.md')
     await openMarkdownSourceBesidePlugin(app, pluginLeaf, 'Deck.md')
     expect(createLeafBySplit).toHaveBeenCalledExactlyOnceWith(pluginLeaf, 'vertical', false)
-    expect(neighbor.openFile).toHaveBeenCalledWith(file, { state: { mode: 'source' } })
+    expect(neighbor.openFile).toHaveBeenCalledWith(file, { state: { mode: 'source' }, active: false })
     expect(neighbor.openFile).toHaveBeenCalledTimes(2)
     expect(pluginLeaf.openFile).not.toHaveBeenCalled()
   })

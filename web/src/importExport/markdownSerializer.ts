@@ -1,6 +1,8 @@
 import type { Card, Deck, DeckTopic } from '../types'
 import type { DeckDocument, DeckDocumentCard } from './types'
 import { retainPopulatedTopics } from '@flashcard-genius/core'
+import { isImageOnlyQuestion } from '@flashcard-genius/core/markdownImage'
+import { isTriviaHeader } from '@flashcard-genius/core/markdownTable'
 
 function buildDocumentCard(card: Card): DeckDocumentCard {
   return {
@@ -9,6 +11,7 @@ function buildDocumentCard(card: Card): DeckDocumentCard {
     difficulty: card.hasDifficultyColumn === false ? 0 : card.difficulty ?? 0,
     hasDifficultyColumn: card.hasDifficultyColumn,
     answerParts: card.answerParts,
+    triviaParts: card.triviaParts,
     answerColumnLabels: card.answerColumnLabels,
   }
 }
@@ -66,16 +69,31 @@ export function serializeDeckMarkdown(document: DeckDocument): string {
       // An edited answer may have replaced the original column contents.
       const parts = card.answerParts?.map(part => part.content).join('\n\n') === card.answer
         ? card.answerParts : undefined
-      const labels = parts || !card.answerParts ? card.answerColumnLabels : undefined
-      const answerCount = Math.max(1, labels?.length ?? 0, ...(parts ?? []).map(part => part.columnIndex + 1))
+      const triviaColumns = new Set(card.triviaParts?.map(part => part.columnIndex))
+      if (isImageOnlyQuestion(card.question)) {
+        card.answerColumnLabels?.forEach((label, index) => {
+          if (isTriviaHeader(label)) triviaColumns.add(index)
+        })
+      }
+      const labels = parts || !card.answerParts || triviaColumns.size ? card.answerColumnLabels : undefined
+      let firstRegularColumn = 0
+      while (triviaColumns.has(firstRegularColumn)) firstRegularColumn++
+      const answerCount = Math.max(
+        firstRegularColumn + 1,
+        labels?.length ?? 0,
+        ...(parts ?? []).map(part => part.columnIndex + 1),
+        ...Array.from(triviaColumns, index => index + 1),
+      )
       const answers = Array<string>(answerCount).fill('')
       if (parts) {
         for (const part of parts) answers[part.columnIndex] = part.content
       } else {
-        answers[0] = card.answer
+        answers[firstRegularColumn] = card.answer
       }
+      for (const part of card.triviaParts ?? []) answers[part.columnIndex] = part.content
       const hasDifficulty = card.hasDifficultyColumn !== false
-      const header = ['Question', ...answers.map((_, index) => labels?.[index] ?? (index === 0 ? 'Answer' : `Answer ${index + 1}`))]
+      const header = ['Question', ...answers.map((_, index) =>
+        triviaColumns.has(index) ? labels?.[index] || 'Trivia' : labels?.[index] ?? (index === firstRegularColumn ? 'Answer' : `Answer ${index + 1}`))]
       if (hasDifficulty) header.push('⭐️')
       const schema = JSON.stringify(header)
       if (schema !== previousSchema) {

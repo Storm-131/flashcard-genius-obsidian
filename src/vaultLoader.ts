@@ -165,6 +165,7 @@ function resolveDocumentImages(
         for (const image of [
           ...extractMarkdownImages(card.question),
           ...extractMarkdownImages(card.answer),
+          ...(card.triviaParts ?? []).flatMap(part => extractMarkdownImages(part.content)),
         ]) {
           const resolvedPath = resolveImagePath(app, image.path, sourcePath)
           if (resolvedPath) paths.set(image.path, resolvedPath)
@@ -174,6 +175,10 @@ function resolveDocumentImages(
           question: rewriteMarkdownImagePaths(card.question, paths),
           answer: rewriteMarkdownImagePaths(card.answer, paths),
           answerParts: card.answerParts?.map((part) => ({
+            ...part,
+            content: rewriteMarkdownImagePaths(part.content, paths),
+          })),
+          triviaParts: card.triviaParts?.map(part => ({
             ...part,
             content: rewriteMarkdownImagePaths(part.content, paths),
           })),

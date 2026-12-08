@@ -1,4 +1,5 @@
 import type { DeckDocumentCard } from "./importExportTypes"
+import { isImageOnlyQuestion, markdownImagePattern } from "./markdownImage"
 
 export interface TableCell {
   value: string
@@ -100,6 +101,10 @@ export function isDifficultyHeader(labels: readonly string[]): boolean {
   return ["⭐", "*"].includes(name)
 }
 
+export function isTriviaHeader(label: string): boolean {
+  return label.trim().toLowerCase() === 'trivia'
+}
+
 export function parseTableCard(
   line: string,
   header: readonly TableCell[],
@@ -118,15 +123,24 @@ export function parseTableCard(
     ? Number(unescapeTableCell(cells[cells.length - 1]))
     : 0
   const question = unescapeTableCell(cells[0] ?? "")
-  const answerParts = answers
+  const answerColumnLabels = header.slice(1, hasDifficulty ? -1 : undefined).map(cell => unescapeTableCell(cell.value))
+  const parts = answers
     .map((cell, columnIndex) => ({
       content: unescapeTableCell(cell),
       columnIndex,
     }))
     .filter((part) => part.content)
+  const triviaColumns = new Set<number>()
+  if (isImageOnlyQuestion(question)) {
+    answerColumnLabels.forEach((label, index) => {
+      if (isTriviaHeader(label)) triviaColumns.add(index)
+    })
+  }
+  const answerParts = parts.filter(part => !triviaColumns.has(part.columnIndex))
+  const triviaParts = parts.filter(part => triviaColumns.has(part.columnIndex))
   const card: DeckDocumentCard = {
     question,
-    answerColumnLabels: header.slice(1, hasDifficulty ? -1 : undefined).map(cell => unescapeTableCell(cell.value)),
+    answerColumnLabels,
     answer: answerParts.map((part) => part.content).join("\n\n"),
     hasDifficultyColumn: hasDifficulty,
     difficulty:
@@ -134,9 +148,10 @@ export function parseTableCard(
   }
   if (
     answerColumnCount > 1 ||
-    /!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)/.test(question)
+    markdownImagePattern.test(question)
   ) {
     card.answerParts = answerParts
   }
+  if (triviaParts.length) card.triviaParts = triviaParts
   return card
 }

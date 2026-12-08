@@ -86,6 +86,7 @@ export function materializeDeckDocuments(
           ...(documentCard.answerParts
             ? { answerParts: documentCard.answerParts }
             : {}),
+          ...(documentCard.triviaParts ? { triviaParts: documentCard.triviaParts } : {}),
           imageAsQuestion: false,
           tags: [],
           difficulty: documentCard.difficulty,
