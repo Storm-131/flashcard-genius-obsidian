@@ -180,6 +180,8 @@ export function StudyCard({
         {/* Front — Question */}
         <div
           className="flip-card-face"
+          aria-hidden={isFlipped}
+          inert={isFlipped}
           style={{
             background: "#FFFFFF",
             borderRadius: "10px",
@@ -251,6 +253,8 @@ export function StudyCard({
         {/* Back — Answer */}
         <div
           className="flip-card-face flip-card-back"
+          aria-hidden={!isFlipped}
+          inert={!isFlipped}
           style={{
             background:
               "color-mix(in srgb, var(--app-accent, #4F46E5) 76%, #FFFFFF)",

@@ -1,11 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { ImageAssetsProvider } from "../images/ImageAssetsContext"
 import { InMemoryImageStorage } from "../images/imageStorage"
 import type { Card } from "../types"
 import { StudyCard } from "./StudyMode"
 
-function renderStudyCard(imageAsQuestion: boolean) {
+function renderStudyCard(imageAsQuestion: boolean, isFlipped = false) {
   const storage = new InMemoryImageStorage()
   const asset = storage.store(
     new Blob(["image"], { type: "image/png" }),
@@ -25,7 +25,7 @@ function renderStudyCard(imageAsQuestion: boolean) {
     <ImageAssetsProvider storage={storage}>
       <StudyCard
         card={card}
-        isFlipped={false}
+        isFlipped={isFlipped}
         onClick={onClick}
         onDifficultyChange={vi.fn()}
         cardHeight={240}
@@ -74,15 +74,19 @@ describe("StudyCard image question", () => {
     expect(screen.getByText("Sperber")).toBeInTheDocument()
     expect(screen.getByText("Accipiter nisus")).toBeInTheDocument()
     expect(container.querySelector(".markdown-paragraph-gap")).toBeNull()
-    expect(container.querySelector('.flip-card-back img')).toBeNull()
+    const back = container.querySelector<HTMLElement>('.flip-card-back')!
+    expect(back).toHaveAttribute('aria-hidden', 'true')
+    expect(back).toHaveAttribute('inert')
+    expect(within(back).queryByRole('img')).not.toBeInTheDocument()
+    expect(within(back).getByRole('img', { hidden: true })).toHaveAttribute('alt', 'Sperber.webp')
     expect(container.querySelector('.flip-card-face:not(.flip-card-back) img')).toBeInTheDocument()
     expect(container.querySelector('.flip-card-back .answer-column-divider')).toBeNull()
     expect(Array.from(container.querySelectorAll('.flip-card-back .card-answer-part')).map(part => part.getAttribute('data-column-index'))).toEqual(['0', '1', '2'])
 
   })
 
-  it("keeps the image on the front and its title on the back for image-as-question cards", async () => {
-    const { container } = renderStudyCard(true)
+  it("exposes the image on the revealed side with its title", async () => {
+    const { container } = renderStudyCard(true, true)
 
     expect(
       await screen.findAllByRole("img", { name: "Gradienten-Schema" }),
@@ -93,21 +97,26 @@ describe("StudyCard image question", () => {
     expect(
       screen.queryByText("Die Gradientenrichtung."),
     ).not.toBeInTheDocument()
-    expect(container.querySelector(".flip-card-back img")).toBeNull()
+    const front = container.querySelector<HTMLElement>('.flip-card-face:not(.flip-card-back)')!
+    const back = container.querySelector<HTMLElement>('.flip-card-back')!
+    expect(front).toHaveAttribute('aria-hidden', 'true')
+    expect(front).toHaveAttribute('inert')
+    expect(within(front).queryByRole('img')).not.toBeInTheDocument()
+    expect(within(back).getByRole('img', { name: 'Gradienten-Schema' })).toBeInTheDocument()
+    expect(front.querySelector('img')).toBeInTheDocument()
   })
 
-  it("does not flip the card when the image zoom button is clicked", async () => {
-    const { onClick } = renderStudyCard(true)
+  it.each([false, true])("opens and closes image zoom without flipping the card (revealed: %s)", async isFlipped => {
+    const { onClick } = renderStudyCard(true, isFlipped)
 
-    const zoomButtons = await screen.findAllByRole("button", {
-      name: "Enlarge image: Gradienten-Schema",
-    })
-    fireEvent.click(zoomButtons[0])
-
+    fireEvent.click(await screen.findByRole("img", { name: "Gradienten-Schema" }))
+    const dialog = screen.getByRole("dialog", { name: "Enlarged view: Gradienten-Schema" })
+    expect(dialog).toBeInTheDocument()
     expect(onClick).not.toHaveBeenCalled()
-    expect(
-      screen.getByRole("dialog", { name: "Enlarged view: Gradienten-Schema" }),
-    ).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('img'))
+    expect(dialog).not.toBeInTheDocument()
+    expect(onClick).not.toHaveBeenCalled()
   })
 
   it('does not select or flip a card when rating buttons are clicked', () => {
@@ -124,7 +133,7 @@ describe("StudyCard image question", () => {
   })
 
   it("behält bei deaktivierter Option die normale Frage-Antwort-Reihenfolge", async () => {
-    renderStudyCard(false)
+    renderStudyCard(false, true)
 
     expect(screen.getAllByText("Was zeigt das Schema?")).toHaveLength(2)
     expect(screen.getByText("Die Gradientenrichtung.")).toBeInTheDocument()

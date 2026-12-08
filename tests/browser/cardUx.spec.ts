@@ -50,13 +50,13 @@ test('fills front image frames, renders compact answer sections and preserves co
   await expect(page.locator('.flip-card.is-card-selected')).toHaveCount(1)
   for (const card of await cardsInGrid.all()) {
     const back = card.locator('.flip-card-back')
-    await expect(back.locator('img')).toHaveCount(0)
-    await expect(back.locator('.answer-column-divider, .study-answer-divider')).toHaveCount(0)
+    await expect(back.locator('img')).toHaveCount(1)
+    await expect(back.locator('.answer-column-divider, .study-answer-divider')).toHaveCount(1)
     const fonts = await back.locator('.card-answer-part').evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize)))
     for (let index = 1; index < fonts.length; index++) {
       expect(fonts[index]).toBeCloseTo(fonts[0] * 0.85, 2)
     }
-    const gaps = await back.locator('.answer-column-section + .answer-column-section').evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).marginBlockStart)))
+    const gaps = await back.locator('.answer-column-section + .answer-column-section').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top - node.previousElementSibling!.getBoundingClientRect().bottom))
     expect(gaps).toHaveLength(3)
     expect(Math.min(...gaps)).toBeGreaterThan(0)
     expect(Math.max(...gaps)).toBeLessThan(22)
@@ -68,7 +68,7 @@ test('fills front image frames, renders compact answer sections and preserves co
   await expect(selected.locator('.flip-card-inner')).toHaveClass(/is-flipped/)
   await selected.click({ position: { x: 8, y: 8 } })
   await expect(selected.locator('.flip-card-inner')).not.toHaveClass(/is-flipped/)
-  await selected.getByRole('button', { name: 'Enlarge image: Image 3' }).click()
+  await selected.getByRole('img', { name: 'Image 3' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(selected.locator('.flip-card-inner')).not.toHaveClass(/is-flipped/)
   await page.keyboard.press('Escape')

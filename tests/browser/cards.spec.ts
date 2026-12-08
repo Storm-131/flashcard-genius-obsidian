@@ -31,6 +31,7 @@ async function imageBounds(image: Locator) {
       width,
       height,
       contentHeight,
+      availableHeight: element.closest(".image-card-picture")?.clientHeight ?? contentHeight * 0.75,
       availableWidth:
         viewport.clientWidth -
         parseFloat(style.paddingLeft) -
@@ -47,7 +48,7 @@ async function imageBounds(image: Locator) {
 
 async function assertContained(image: Locator) {
   const bounds = await imageBounds(image)
-  expect(bounds.height).toBeLessThanOrEqual(bounds.contentHeight * 0.75 + 1)
+  expect(bounds.height).toBeLessThanOrEqual(bounds.availableHeight + 1)
   expect(bounds.width).toBeLessThanOrEqual(bounds.availableWidth + 1)
   await expect(image).toHaveCSS("object-fit", "contain")
   await expect(image).toHaveCSS("object-position", "50% 50%")
@@ -118,7 +119,7 @@ for (const name of ["Portrait", "Landscape", "Square", "Small"]) {
       expect(
         Math.min(
           Math.abs(bounds.width - bounds.availableWidth),
-          Math.abs(bounds.height - bounds.contentHeight * 0.75),
+          Math.abs(bounds.height - bounds.availableHeight),
         ),
       ).toBeLessThan(2)
     }
@@ -145,7 +146,7 @@ for (const mode of ["library", "study"] as const) {
           ? `#workspace-card-${fixture.id} img`
           : `.flip-card[data-card-id="${fixture.id}"] img`,
       )
-      await expect(images).toHaveCount(1)
+      await expect(images).toHaveCount(mode === "library" ? 1 : 2)
       await expect
         .poll(() =>
           images.evaluateAll((nodes) =>
@@ -220,7 +221,7 @@ for (const mode of ["library", "study"] as const) {
         expect(
           Math.min(
             Math.abs(bound.width - bound.availableWidth),
-            Math.abs(bound.height - bound.contentHeight * 0.75),
+            Math.abs(bound.height - bound.availableHeight),
           ),
         ).toBeLessThan(2)
       expect(bounds[0].width).toBeCloseTo(bounds[1].width, 0)
@@ -302,17 +303,17 @@ test("keeps long text scrollable while its portrait image fits", async ({
   ).toBe(true)
 })
 
-test("keeps study front images unchanged and does not repeat them on the back", async ({ page }) => {
+test("keeps study front images unchanged and repeats them on the revealed side", async ({ page }) => {
   await page.getByRole("button", { name: "Study", exact: true }).click()
   const card = page.locator('.flip-card[data-card-id="portrait"]')
   const front = card.locator('.flip-card-face:not(.flip-card-back)')
   await assertContained(front.getByRole('img', { name: 'Portrait', exact: true }))
-  await card.click()
+  await card.click({ position: { x: 5, y: 5 } })
   await expect(card.locator('.flip-card-inner')).toHaveClass(/is-flipped/)
-  await expect(card.locator('.flip-card-back img')).toHaveCount(0)
+  await expect(card.locator('.flip-card-back img')).toHaveCount(1)
   await expect(card.locator('.flip-card-back')).toContainText('Portrait answer')
   await card.press('Space')
-  await front.getByRole('button', { name: 'Enlarge image: Portrait' }).click()
+  await front.getByRole('img', { name: 'Portrait' }).click()
   await expect(page.getByRole('dialog', { name: 'Enlarged view: Portrait' }).getByRole('img')).toBeVisible()
 })
 
@@ -397,15 +398,14 @@ test("keeps controls usable in a small window and allows all modes", async ({
   ).toBe(true)
 })
 
-test("keeps long image-card answers scrollable as ordinary text", async ({ page }) => {
+test("fits long image-card answers above the image", async ({ page }) => {
   await page.getByRole('button', { name: 'Study', exact: true }).click()
   const card = page.locator('.flip-card[data-card-id="long-image-question"]')
-  await card.click()
+  await card.click({ position: { x: 5, y: 5 } })
   const back = card.locator('.flip-card-back')
-  await expect(back.locator('img')).toHaveCount(0)
-  const viewport = back.locator('.card-content-viewport')
-  expect(await viewport.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
-  await viewport.evaluate(node => { node.scrollTop = node.scrollHeight })
+  await expect(back.locator('img')).toHaveCount(1)
+  const answer = back.locator('.image-card-answer')
+  await expect.poll(() => answer.evaluate(node => node.scrollHeight <= node.parentElement!.clientHeight)).toBe(true)
   const last = back.getByText('Answer paragraph 30:', { exact: false })
   await expect(last).toBeVisible()
   expect(await last.evaluate(node => node.getBoundingClientRect().bottom <= node.closest('.card-content-viewport')!.getBoundingClientRect().bottom + 1)).toBe(true)

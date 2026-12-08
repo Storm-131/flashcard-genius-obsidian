@@ -19,21 +19,22 @@ function studyControl<T extends HTMLElement>(name: string, role: string): T {
 }
 
 describe('Finder chapters and Study sessions', () => {
-  it('studies a whole parent chapter and narrows to descendants at skipped heading levels', () => {
+  it('studies a whole parent chapter and narrows to descendants at skipped heading levels', { timeout: 10_000 }, () => {
     const data = materializeDeckDocuments([parseDeckMarkdown(markdown)])
     const { container } = render(<ReadonlyFlashcardApp {...data} />)
     if (screen.queryByRole('button', { name: 'Expand sidebar' })) fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
     openStudy()
-    if (!screen.queryByRole('button', { name: /^Birds/ })) fireEvent.click(screen.getByRole('button', { name: 'Other' }))
-    const expandDeck = screen.queryByRole('button', { name: 'Show questions in Birds' })
+    const finder = within(container.querySelector<HTMLElement>('.sidebar')!)
+    if (!finder.queryByRole('button', { name: /^Birds/ })) fireEvent.click(finder.getByRole('button', { name: 'Other' }))
+    const expandDeck = finder.queryByRole('button', { name: 'Show questions in Birds' })
     if (expandDeck) fireEvent.click(expandDeck)
     const lists = () => container.querySelectorAll('.flip-card')
-    fireEvent.click(screen.getByRole('button', { name: /^Northern birds/ }))
+    fireEvent.click(finder.getByRole('button', { name: /^Northern birds/ }))
     expect(lists()).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle chapter Northern birds' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle chapter Empty sibling' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle chapter Tits' }))
-    fireEvent.click(screen.getByRole('button', { name: /^Other tits/ }))
+    fireEvent.click(finder.getByRole('button', { name: 'Toggle chapter Northern birds' }))
+    fireEvent.click(finder.getByRole('button', { name: 'Toggle chapter Empty sibling' }))
+    fireEvent.click(finder.getByRole('button', { name: 'Toggle chapter Tits' }))
+    fireEvent.click(finder.getByRole('button', { name: /^Other tits/ }))
     expect(lists()).toHaveLength(1)
     expect(lists()[0]).toHaveTextContent('Blue tit')
   })

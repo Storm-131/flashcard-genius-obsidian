@@ -7,8 +7,8 @@ import { createDemoDeck } from './demoDeck'
 import { getDroppedMarkdown } from './vaultDrop'
 
 describe('vault Markdown import', () => {
-  it('uses full folder paths and handles duplicate paths from a native multiple-file drag', async () => {
-    const file = (path: string) => Object.assign(new TFile(), { path, name: 'Deck.md' })
+  it('uses full folder paths and deduplicates overlapping native file and folder drops', async () => {
+    const file = (path: string) => Object.assign(new TFile(), { path, name: 'Deck.md', extension: 'md' })
     const folder = (path: string, children: (TFile | TFolder)[]) => Object.assign(new TFolder(), { path, children })
     const a = file('Notes/A/Same/Deck.md')
     const b = file('Notes/B/Same/Deck.md')
@@ -21,8 +21,12 @@ describe('vault Markdown import', () => {
       },
     } as unknown as App
     const drop = getDroppedMarkdown(app)
-    expect(drop.map(selection => selection.path)).toEqual([a.path, b.path])
-    const data = await loadVaultSelections(app, [{ path: root.path, kind: 'folder' }, ...drop], true)
+    expect(drop).toEqual([
+      { path: a.path, kind: 'file' },
+      { path: root.path, kind: 'folder' },
+      { path: b.path, kind: 'file' },
+    ])
+    const data = await loadVaultSelections(app, drop, true)
     expect(data.decks.map(deck => deck.sourceFileName)).toEqual([a.path, b.path])
     expect(data.categories.filter(category => category.name === 'Same').map(category => category.parentId))
       .toEqual(['vault-folder:Notes/A', 'vault-folder:Notes/B'])

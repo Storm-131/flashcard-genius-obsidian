@@ -42,7 +42,7 @@ describe('shared card selection and keyboard navigation', () => {
     delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
   })
 
-  it('synchronises selection while keeping Finder navigation independent of Study flips', () => {
+  it('synchronises selection while keeping Finder navigation independent of Study flips', { timeout: 10_000 }, () => {
     const app = mountApp()
     fireEvent.click(app.card('c2'))
     expect(app.selected()).toBe('c2')

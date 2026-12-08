@@ -85,9 +85,9 @@ describe('optional difficulty controls', () => {
 
   it.each([false, true, undefined])('respects rating support %j on both study card faces', hasDifficultyColumn => {
     const onChange = vi.fn()
-    render(<StudyCard
+    const face = (isFlipped: boolean) => <StudyCard
       card={{ ...mixedDeck().cards[1], hasDifficultyColumn, difficulty: hasDifficultyColumn === false ? 0 : 3 }}
-      isFlipped={false}
+      isFlipped={isFlipped}
       onClick={vi.fn()}
       onDifficultyChange={onChange}
       cardHeight={240}
@@ -95,10 +95,11 @@ describe('optional difficulty controls', () => {
       showStars
       immutable
       allowDifficultyChanges
-    />)
-    const groups = screen.getAllByRole('group', { name: 'Difficulty rating' })
-    expect(groups).toHaveLength(2)
-    for (const group of groups) {
+    />
+    const { rerender } = render(face(false))
+    for (const isFlipped of [false, true]) {
+      rerender(face(isFlipped))
+      const group = screen.getByRole('group', { name: 'Difficulty rating' })
       const star = within(group).getAllByRole('button')[4]
       if (hasDifficultyColumn === false) expect(star).toBeDisabled()
       else expect(star).toBeEnabled()
