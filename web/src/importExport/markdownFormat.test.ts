@@ -138,8 +138,8 @@ describe('Markdown deck format', () => {
   })
 
   it('returns useful validation errors', () => {
-    expect(() => parseDeckMarkdown('## Thema\n- - -\n#### **Frage**\n\nAntwort\n- - -', 'kaputt.md'))
-      .toThrowError(ImportExportError)
+    expect(parseDeckMarkdown('## Thema\n- - -\n#### **Frage**\n\nAntwort\n- - -', 'Legacy.md'))
+      .toMatchObject({ title: 'Legacy', topics: [{ cards: [{ question: 'Frage', answer: 'Antwort' }] }] })
     try {
       parseDeckMarkdown('# Nur ein Titel', 'leer.md')
       throw new Error('Validierungsfehler erwartet')

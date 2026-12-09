@@ -1,5 +1,5 @@
 import { TFile, type App, type MarkdownView, type WorkspaceLeaf } from 'obsidian'
-import { hasDifficultyColumn, isTableDivider, markdownStructuralLines, parseTableCard, tableCells } from '@flashcard-genius/core/markdownTable'
+import { hasDifficultyColumn, isTableBodyRow, markdownStructuralLines, parseTableCard, readTableHeader } from '@flashcard-genius/core/markdownTable'
 import type { CardSource } from './vaultLoader'
 import type { HighlightSourceRow } from './sourceRowHighlight'
 
@@ -33,15 +33,15 @@ function scanSource(markdown: string, onlyRatedTables = false) {
       headings.push({ line: index, level, text: heading[2].trim() })
       chapters.push({ line: index, path: chapterPath() })
     }
-    if (!lines[index].trim().startsWith('|') || !isTableDivider(lines[index + 1] ?? '')) continue
-    const header = tableCells(lines[index])
+    const header = readTableHeader(lines[index], lines[index + 1])
+    if (!header) continue
     const table = { line: index, header: JSON.stringify(header.map(cell => cell.value)), chapter: chapterPath() }
-    const include = header.length >= 2 && (!onlyRatedTables || hasDifficultyColumn(header))
+    const include = !onlyRatedTables || hasDifficultyColumn(header)
     if (include) tables.push(table)
     index += 2
-    while (index < lines.length && lines[index].trim().startsWith('|')) {
+    while (index < lines.length && isTableBodyRow(lines[index], lines[index + 1])) {
       const card = include ? parseTableCard(lines[index], header) : null
-      if (card?.question && card.answer) {
+      if (card) {
         rows.push({ line: index, table, question: card.question, answer: card.answer, trivia: JSON.stringify(card.triviaParts ?? []) })
       }
       index++

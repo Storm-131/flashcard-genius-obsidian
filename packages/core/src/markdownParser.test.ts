@@ -20,7 +20,7 @@ function parseRow(answers: string[], rating = "3", question = "Question") {
 }
 
 describe("positional Markdown cards", () => {
-  it.each(["⭐", "⭐️", "*"])(
+  it.each(["⭐", "⭐️", "⭐\uFE0E", " \uFE0F⭐\uFE0F\u00a0", "*"])(
     "recognises the explicit final difficulty header %j",
     (header) => {
       const card = parseDeckMarkdown(`# Deck\n| Q | A | ${header} |\n| --- | --- | --- |\n| Question | Answer | 4 |`).topics[0].cards[0]
@@ -209,13 +209,33 @@ describe("positional Markdown cards", () => {
     ).toBe(true)
   })
 
-  it("still rejects incomplete cards instead of silently losing them", () => {
-    expect(() => parseRow(["", ""], "3")).toThrow(
-      "does not match the deck format",
-    )
-    expect(() => parseRow(["Answer"], "3", "")).toThrow(
-      "does not match the deck format",
-    )
+  it.each([undefined, "Notes/Deck name.MD"])("imports a heading-free table (%s)", sourceFileName => {
+    const deck = parseDeckMarkdown("Q | A\n--- | ---\nOne | Answer", sourceFileName)
+    expect(deck.title).toBe(sourceFileName ? "Deck name" : "Untitled deck")
+    expect(deck.topics[0]).toMatchObject({ name: "General", cards: [{ question: "One", answer: "Answer" }] })
+  })
+
+  it("skips incomplete rows and malformed tables while retaining valid tables and source columns", () => {
+    const markdown = [
+      "### Birds", "| Q | A | Extra | ⭐️ |", "| --- | --- | --- | --- |",
+      "| Before | Answer | | |", "| | Missing question | | 4 |", "| Missing answer | | | 5 |",
+      "| No rating cell | Answer |", "| Broken | Header |", "| --- | --- | --- |",
+      "| Ignored | Wrong width | 3 |", "| Q | A | ⭐ |", "| --- | --- | --- |",
+      "| After | Answer | 4 |",
+      "##### Fish", "| Q | A | Notes |", "| --- | --- | --- |", "| Final | | Second column |",
+    ].join("\n")
+    const deck = parseDeckMarkdown(markdown, "Wildlife.md")
+    expect(deck.title).toBe("Wildlife")
+    expect(deck.topics.map(topic => [topic.name, topic.level, topic.cards.map(card => card.question)]))
+      .toEqual([["Birds", 3, ["Before", "No rating cell", "After"]], ["Fish", 5, ["Final"]]])
+    expect(deck.topics[0].cards.map(card => card.difficulty)).toEqual([0, 0, 4])
+    expect(deck.topics[1].cards[0].answerParts).toEqual([{ columnIndex: 1, content: "Second column" }])
+    expect(parseDeckMarkdown(markdown, undefined, { onlyRatedTables: true }).topics).toEqual(deck.topics.slice(0, 1))
+  })
+
+  it("reports an error when the entire note contains no usable cards", () => {
+    expect(() => parseRow(["", ""], "3")).toThrow("does not match the deck format")
+    expect(() => parseRow(["Answer"], "3", "")).toThrow("does not match the deck format")
   })
 
   it("retains cell offsets even without a trailing pipe", () => {

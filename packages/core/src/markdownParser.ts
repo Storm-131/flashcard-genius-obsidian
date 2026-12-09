@@ -1,6 +1,6 @@
 import { ImportExportError } from './errors'
 import type { DeckDocument, DeckDocumentTopic } from './importExportTypes'
-import { hasDifficultyColumn, isTableDivider, markdownStructuralLines, parseTableCard, tableCells } from './markdownTable'
+import { hasDifficultyColumn, isTableBodyRow, markdownStructuralLines, parseTableCard, readTableHeader } from './markdownTable'
 
 function normalizeTopicName(value: string): string {
   const trimmed = value.trim()
@@ -58,11 +58,9 @@ function parseLegacyTopics(lines: string[], structuralLines: string[]): DeckDocu
 export function parseDeckMarkdown(markdown: string, sourceFileName?: string, options: { onlyRatedTables?: boolean } = {}): DeckDocument {
   const rawLines = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
   const lines = markdownStructuralLines(rawLines)
-  const titleLine = lines.find(line => /^#\s+/.test(line) && !/^##/.test(line))
-  const title = titleLine?.replace(/^#\s+/, '').trim() ?? ''
-  const problems: string[] = []
-
-  if (!title) problems.push('An H1 heading for the deck title is missing.')
+  const heading = lines.map(line => line.match(/^ {0,3}#[ \t]+(.+)$/)?.[1]?.trim()).find(Boolean)
+  const fileTitle = sourceFileName?.split(/[\\/]/).pop()?.replace(/\.md$/i, '').trim()
+  const title = heading || fileTitle || 'Untitled deck'
 
   const topics: DeckDocumentTopic[] = []
   let currentTopic: DeckDocumentTopic | null = null
@@ -78,32 +76,21 @@ export function parseDeckMarkdown(markdown: string, sourceFileName?: string, opt
       continue
     }
 
-    if (!lines[index].trim().startsWith('|') || !isTableDivider(lines[index + 1] ?? '')) continue
-    if (!currentTopic) {
-      currentTopic = { name: 'General', cards: [] }
-      topics.push(currentTopic)
+    const header = readTableHeader(lines[index], lines[index + 1])
+    if (!header) continue
+    const include = !options.onlyRatedTables || hasDifficultyColumn(header)
+    if (include) {
+      recognizedTable = true
+      if (!currentTopic) {
+        currentTopic = { name: 'General', cards: [] }
+        topics.push(currentTopic)
+      }
     }
 
-    const header = tableCells(lines[index])
-    if (options.onlyRatedTables && !hasDifficultyColumn(header)) {
-      index += 2
-      while (index < lines.length && lines[index].trim().startsWith('|')) index += 1
-      index -= 1
-      continue
-    }
-    recognizedTable = true
-    if (header.length < 2) {
-      problems.push('A card table requires Question and Answer columns.')
-      continue
-    }
     index += 2
-    while (index < lines.length && lines[index].trim().startsWith('|')) {
-      const card = parseTableCard(lines[index], header)
-      if (card) {
-        if (!card.question) problems.push('A card has no question.')
-        if (!card.answer) problems.push(`The card "${card.question || 'Untitled'}" has no answer.`)
-        if (card.question && card.answer) currentTopic.cards.push(card)
-      }
+    while (index < lines.length && isTableBodyRow(lines[index], lines[index + 1])) {
+      const card = include ? parseTableCard(lines[index], header) : null
+      if (card && currentTopic) currentTopic.cards.push(card)
       index += 1
     }
     index -= 1
@@ -112,12 +99,10 @@ export function parseDeckMarkdown(markdown: string, sourceFileName?: string, opt
   let populatedTopics = retainPopulatedTopics(topics)
   if (options.onlyRatedTables && !recognizedTable) return { title, topics: [], sourceFileName }
   if (populatedTopics.length === 0 && !options.onlyRatedTables) populatedTopics = parseLegacyTopics(rawLines, lines)
-  if (populatedTopics.length === 0) problems.push('No cards were found in Markdown tables.')
-
-  if (problems.length > 0) {
+  if (populatedTopics.length === 0) {
     throw new ImportExportError(
       sourceFileName ? `"${sourceFileName}" does not match the deck format.` : 'The Markdown does not match the deck format.',
-      problems,
+      ['No cards were found in Markdown tables.'],
     )
   }
 

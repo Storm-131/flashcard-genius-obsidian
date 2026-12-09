@@ -61,6 +61,17 @@ export function isTableDivider(line: string): boolean {
   return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line)
 }
 
+export function readTableHeader(line: string, divider = ""): TableCell[] | undefined {
+  if (!isTableDivider(divider) || isTableDivider(line)) return
+  const header = tableCells(line)
+  return header.length === tableCells(divider).length ? header : undefined
+}
+
+export function isTableBodyRow(line: string, nextLine = ""): boolean {
+  return !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line) && !isTableDivider(line) && !isTableDivider(nextLine) &&
+    (line.trimStart().startsWith("|") || tableCells(line).length > 1)
+}
+
 // Keep source line indices while ignoring fenced examples and YAML frontmatter.
 export function markdownStructuralLines(lines: readonly string[]): string[] {
   const frontmatterEnd = /^(?:\uFEFF)?---\s*$/.test(lines[0] ?? '')
@@ -96,7 +107,7 @@ export function hasDifficultyColumn(header: readonly TableCell[]): boolean {
 export function isDifficultyHeader(labels: readonly string[]): boolean {
   if (labels.length < 3) return false
   const name = labels[labels.length - 1]
-    .replace(/[\uFE0E\uFE0F]/g, "")
+    .replace(/\p{Variation_Selector}/gu, "")
     .trim()
   return ["⭐", "*"].includes(name)
 }
@@ -110,7 +121,6 @@ export function parseTableCard(
   header: readonly TableCell[],
 ): DeckDocumentCard | null {
   const cells = tableCells(line).map((cell) => cell.value)
-  if (cells.every((cell) => !unescapeTableCell(cell))) return null
 
   const columnCount = header.length
   const hasDifficulty = hasDifficultyColumn(header)
@@ -123,6 +133,7 @@ export function parseTableCard(
     ? Number(unescapeTableCell(cells[cells.length - 1]))
     : 0
   const question = unescapeTableCell(cells[0] ?? "")
+  if (!question) return null
   const answerColumnLabels = header.slice(1, hasDifficulty ? -1 : undefined).map(cell => unescapeTableCell(cell.value))
   const parts = answers
     .map((cell, columnIndex) => ({
@@ -137,6 +148,7 @@ export function parseTableCard(
     })
   }
   const answerParts = parts.filter(part => !triviaColumns.has(part.columnIndex))
+  if (!answerParts.length) return null
   const triviaParts = parts.filter(part => triviaColumns.has(part.columnIndex))
   const card: DeckDocumentCard = {
     question,

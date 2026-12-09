@@ -1,7 +1,7 @@
 import type { App } from 'obsidian'
 import { TFile } from 'obsidian'
 import { parseDeckMarkdown } from '@flashcard-genius/core'
-import { hasDifficultyColumn, isTableDivider, markdownStructuralLines, parseTableCard, tableCells } from '@flashcard-genius/core/markdownTable'
+import { hasDifficultyColumn, isTableBodyRow, markdownStructuralLines, parseTableCard, readTableHeader, tableCells } from '@flashcard-genius/core/markdownTable'
 import type { CardSource } from './vaultLoader'
 
 export class StarPersistenceError extends Error {}
@@ -27,22 +27,16 @@ function updateDifficultyInMarkdown(markdown: string, source: CardSource, diffic
   let cardIndex = 0
 
   for (let index = 0; index < lines.length; index += 1) {
-    if (!lines[index].trim().startsWith('|') || !isTableDivider(lines[index + 1] ?? '')) continue
-
-    const header = tableCells(lines[index])
+    const header = readTableHeader(lines[index], lines[index + 1])
+    if (!header) continue
+    const rated = hasDifficultyColumn(header)
     index += 2
 
-    if (source.onlyRatedTables && !hasDifficultyColumn(header)) {
-      while (index < lines.length && lines[index].trim().startsWith('|')) index += 1
-      index -= 1
-      continue
-    }
-
-    while (index < lines.length && lines[index].trim().startsWith('|')) {
-      const card = parseTableCard(lines[index], header)
-      if (card?.question && card.answer) {
+    while (index < lines.length && isTableBodyRow(lines[index], lines[index + 1])) {
+      const card = !source.onlyRatedTables || rated ? parseTableCard(lines[index], header) : null
+      if (card) {
         if (cardIndex === source.cardIndex) {
-          if (!hasDifficultyColumn(header) || tableCells(lines[index]).length < header.length) {
+          if (!rated || tableCells(lines[index]).length < header.length) {
             throw new StarPersistenceError('This card table has no writable final difficulty cell.')
           }
           originalLines[index] = replaceDifficultyCell(originalLines[index], difficulty)

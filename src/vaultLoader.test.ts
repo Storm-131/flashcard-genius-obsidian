@@ -5,8 +5,38 @@ import birdsMarkdown from '../packages/core/src/fixtures/birds.md?raw'
 import { loadVaultSelections } from './vaultLoader'
 import { createDemoDeck } from './demoDeck'
 import { getDroppedMarkdown } from './vaultDrop'
+import { findSourceLocation } from './cardSource'
+import { persistCardDifficulty } from './starPersistence'
 
 describe('vault Markdown import', () => {
+  it('skips unusable notes and keeps source navigation and rating writes aligned after skipped rows', async () => {
+    const invalid = Object.assign(new TFile(), { path: 'Broken.md', name: 'Broken.md' })
+    const valid = Object.assign(new TFile(), { path: 'Wildlife.md', name: 'Wildlife.md' })
+    const markdown = [
+      '| Q | A | ⭐️ |', '| --- | --- | --- |', '| First | Answer | 2 |', '| Incomplete | | 4 |',
+      'Q | A | ⭐\uFE0E', '--- | --- | ---', 'Second | Answer | 0',
+    ].join('\n')
+    const modify = vi.fn().mockResolvedValue(undefined)
+    const app = {
+      vault: {
+        getAbstractFileByPath: (path: string) => [invalid, valid].find(file => file.path === path),
+        cachedRead: async (file: TFile) => file === valid ? markdown : '| Q | A |\n| --- | --- |\n| Empty answer | |',
+        modify,
+      },
+    } as unknown as App
+
+    const data = await loadVaultSelections(app, [invalid, valid].map(file => ({ path: file.path, kind: 'file' })))
+    expect(data.skippedFiles).toEqual([invalid.path])
+    expect(data.decks.map(deck => deck.name)).toEqual(['Wildlife'])
+    expect(data.cards.map(card => card.question)).toEqual(['First', 'Second'])
+    const source = data.cardSources[data.cards[1].id]
+    expect(source.cardIndex).toBe(1)
+    expect(findSourceLocation(markdown, markdown, source)).toEqual({ line: 6, tableLine: 4 })
+    const updated = markdown.replace('Second | Answer | 0', 'Second | Answer | 5')
+    await expect(persistCardDifficulty(app, source, markdown, 5)).resolves.toBe(updated)
+    expect(modify).toHaveBeenCalledWith(valid, updated)
+  })
+
   it('uses full folder paths and deduplicates overlapping native file and folder drops', async () => {
     const file = (path: string) => Object.assign(new TFile(), { path, name: 'Deck.md', extension: 'md' })
     const folder = (path: string, children: (TFile | TFolder)[]) => Object.assign(new TFolder(), { path, children })

@@ -18,7 +18,7 @@ The empty view shows **Getting started – Demo deck** by default. Its 12 Englis
 
 ![Example Markdown flashcard table](docs/Template.png.png)
 
-Start a note with an H1 deck title. Put the question in the first table column, followed by one or more answer columns. Optional H2–H6 headings form nested chapters. Tables belong to the preceding chapter. The Finder shows chapters with cards or with populated descendants.
+An H1 heading supplies the deck title when present. Otherwise, Flashcard Genius uses the file name. Put the question in the first table column, followed by one or more answer columns. Optional H2–H6 headings form nested chapters. Tables belong to the preceding chapter. The Finder shows chapters with cards or with populated descendants.
 
 ```markdown
 # Marine life
@@ -38,7 +38,7 @@ Start a note with an H1 deck title. Put the question in the first table column, 
 | What is a trophic level? | An organism’s position in a food chain. | Primary producers occupy the first level. |
 ```
 
-Answer cells follow the original column order and empty cells are skipped. Cells support Markdown formatting and LaTeX through Obsidian’s renderer. Use `<br>` for line breaks and escape literal pipes as `\|`. The older heading-based format is also supported under **All compatible tables**.
+Answer cells follow the original column order and empty cells are skipped. Rows without a question or a regular answer are skipped individually. Cells support Markdown formatting and LaTeX through Obsidian’s renderer. Use `<br>` for line breaks and escape literal pipes as `\|`. The older heading-based format is also supported under **All compatible tables**.
 
 ### ⭐ Difficulty and table recognition
 
