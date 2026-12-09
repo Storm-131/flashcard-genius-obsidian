@@ -37,11 +37,14 @@ export function AnswerColumnContent({ content, label, markdownContext, sourcePat
 }
 
 export function AnswerAsQuestion({ card, markdownContext, sourcePath }: { card: Card; markdownContext?: MarkdownRenderContext; sourcePath: string }) {
-  return answerSections(card, card.answer).filter(part => part.content.trim()).map(part => (
-    <div key={part.columnIndex} className="answer-column-section">
+  const parts = answerSections(card, card.answer).filter(part => part.content.trim())
+  const Column = parts.length > 1 ? 'li' : 'div'
+  const sections = parts.map(part => (
+    <Column key={part.columnIndex} className="answer-column-section">
       <AnswerColumnContent content={part.content} label={card.answerColumnLabels?.[part.columnIndex]} markdownContext={markdownContext} sourcePath={sourcePath} />
-    </div>
+    </Column>
   ))
+  return parts.length > 1 ? <ul className="answer-column-list">{sections}</ul> : sections
 }
 
 export default function CardAnswer({ card, content, imageQuestion, fontScale, markdownContext, sourcePath, useSourceColumns = true }: Props) {
@@ -49,15 +52,17 @@ export default function CardAnswer({ card, content, imageQuestion, fontScale, ma
   const parts = useSourceColumns ? answerSections(card, content) : [{ content, columnIndex: 0 }]
   const visibleParts = parts.filter(part => part.content.trim())
   const ref = useFitAnswerText(content, imageQuestion, fontScale)
+  const Column = visibleParts.length > 1 ? 'li' : 'div'
+  const sections = visibleParts.map((part, index) => (
+    <Column key={`${part.columnIndex}-${index}`} className="answer-column-section">
+      <div className={`card-answer-part${index === 0 ? ' is-primary-answer' : ''}`} data-column-index={part.columnIndex}>
+        <AnswerColumnContent content={part.content} label={useSourceColumns && content === card.answer ? card.answerColumnLabels?.[part.columnIndex] : undefined} markdownContext={markdownContext} sourcePath={sourcePath} />
+      </div>
+    </Column>
+  ))
   return (
     <div ref={ref} className={`card-answer-group text-question-answer${imageQuestion ? ' image-card-answer' : ''}`}>
-      {visibleParts.map((part, index) => (
-        <div key={`${part.columnIndex}-${index}`} className="answer-column-section">
-          <div className={`card-answer-part${index === 0 ? ' is-primary-answer' : ''}`} data-column-index={part.columnIndex}>
-            <AnswerColumnContent content={part.content} label={useSourceColumns && content === card.answer ? card.answerColumnLabels?.[part.columnIndex] : undefined} markdownContext={markdownContext} sourcePath={sourcePath} />
-          </div>
-        </div>
-      ))}
+      {visibleParts.length > 1 ? <ul className="answer-column-list">{sections}</ul> : sections}
     </div>
   )
 }
