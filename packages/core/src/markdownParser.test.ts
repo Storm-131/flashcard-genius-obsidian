@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import birdsMarkdown from "./fixtures/birds.md?raw"
 import { parseDeckMarkdown } from "./markdownParser"
 import { tableCells } from "./markdownTable"
+import { isImageOnlyQuestion } from "./markdownImage"
 
 function parseRow(answers: string[], rating = "3", question = "Question") {
   const header = [
@@ -20,6 +21,26 @@ function parseRow(answers: string[], rating = "3", question = "Question") {
 }
 
 describe("positional Markdown cards", () => {
+  it.each([
+    "![[Bild.jpg]]", "![[Bild.jpg\\|100]]", "**![[Bild.jpg]]**",
+    "**![[Bild.jpg\\|100]]**", "![100](Bild.jpg)",
+    "  __ ** ![[../Bilder/Mein%20Bild.jpg\\|100]]** __  ",
+    "![100](../Bilder/Mein%20Bild.jpg)",
+  ])("recognises formatted image questions and retains table metadata: %s", question => {
+    const markdown = `# Deck\n| Abbildung | Art | Trivia | Merkmal | ⭐️ |\n| --- | --- | --- | --- | --- |\n| ${question} | Vogel | Info | Flügel | 4 |`
+    const card = parseDeckMarkdown(markdown).topics[0].cards[0]
+    expect(isImageOnlyQuestion(card.question)).toBe(true)
+    expect(card).toMatchObject({
+      answer: "Vogel\n\nFlügel", difficulty: 4, hasDifficultyColumn: true,
+      answerParts: [{ content: "Vogel", columnIndex: 0 }, { content: "Flügel", columnIndex: 2 }],
+      triviaParts: [{ content: "Info", columnIndex: 1 }],
+    })
+  })
+
+  it.each(["Text ![[Bild.jpg]]", "**Text ![[Bild.jpg]]**", "![[Bild.jpg]] ![[Other.jpg]]"])(
+    "keeps questions containing additional content as text: %s",
+    question => expect(isImageOnlyQuestion(question)).toBe(false),
+  )
   it.each(["⭐", "⭐️", "⭐\uFE0E", " \uFE0F⭐\uFE0F\u00a0", "*"])(
     "recognises the explicit final difficulty header %j",
     (header) => {

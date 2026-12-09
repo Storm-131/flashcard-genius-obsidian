@@ -15,6 +15,16 @@ const cards: Card[] = [
 ]
 
 describe('StatsMode deck filter', () => {
+  it('renders images in card fronts alongside text and answers', async () => {
+    const imageCard: Card = { id: 'image', deckId: 'deck-a', question: '![Fish](data:image/png;base64,AAAA)', answer: 'Fish', tags: [], difficulty: 1 }
+    render(<StatsMode cards={[imageCard, cards[0]]} decks={decks} onStudyCards={vi.fn()} />)
+    const image = await screen.findByRole('img', { name: 'Fish' })
+    expect(image.tagName).toBe('IMG')
+    expect(image.closest('td')).toBeInTheDocument()
+    expect(screen.getByText('Alpha 1')).toBeInTheDocument()
+    expect(screen.getByText('Antwort A1')).toBeInTheDocument()
+  })
+
   it('filters cards by clicking a deck and clears the filter on a second click', () => {
     const { container } = render(<StatsMode cards={cards} decks={decks} onStudyCards={vi.fn()} />)
 

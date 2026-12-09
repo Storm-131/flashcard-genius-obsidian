@@ -167,7 +167,7 @@ export default function StatsMode({ cards, decks, onStudyCards, onSelectCard, ma
                       onSelectCard(card.id)
                     }
                   }}>
-                  <td style={{ padding: '10px 16px', minWidth: '220px' }}><MarkdownContent className="stats-markdown" content={card.question} allowImages={false} markdownContext={markdownContext} sourcePath={cardSourcePaths?.[card.id] ?? ''} style={{ fontSize: '12px', color: 'inherit' }} /></td>
+                  <td style={{ padding: '10px 16px', minWidth: '220px' }}><MarkdownContent className="stats-markdown" content={card.question} markdownContext={markdownContext} sourcePath={cardSourcePaths?.[card.id] ?? ''} style={{ fontSize: '12px', color: 'inherit' }} /></td>
                   <td style={{ padding: '10px 16px', minWidth: '260px' }}><MarkdownContent className="stats-markdown" content={card.answer} markdownContext={markdownContext} sourcePath={cardSourcePaths?.[card.id] ?? ''} style={{ fontSize: '12px', color: 'inherit' }} /></td>
                   <td style={{ padding: '10px 16px', whiteSpace: 'nowrap' }}>{'★'.repeat(card.difficulty ?? 0)}{'☆'.repeat(5 - (card.difficulty ?? 0))}</td>
                 </tr>

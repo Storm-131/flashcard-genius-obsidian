@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { isImageOnlyQuestion } from '@flashcard-genius/core/markdownImage'
 import type { Card } from '../types'
 import type { MarkdownRenderContext } from '../markdownRenderer'
 import MarkdownContent from './MarkdownContent'
@@ -52,7 +53,8 @@ export default function CardAnswer({ card, content, imageQuestion, fontScale, ma
   const parts = useSourceColumns ? answerSections(card, content) : [{ content, columnIndex: 0 }]
   const visibleParts = parts.filter(part => part.content.trim())
   const ref = useFitAnswerText(content, imageQuestion, fontScale)
-  const Column = visibleParts.length > 1 ? 'li' : 'div'
+  const showColumnList = visibleParts.length > 1 && !isImageOnlyQuestion(card.question)
+  const Column = showColumnList ? 'li' : 'div'
   const sections = visibleParts.map((part, index) => (
     <Column key={`${part.columnIndex}-${index}`} className="answer-column-section">
       <div className={`card-answer-part${index === 0 ? ' is-primary-answer' : ''}`} data-column-index={part.columnIndex}>
@@ -62,7 +64,7 @@ export default function CardAnswer({ card, content, imageQuestion, fontScale, ma
   ))
   return (
     <div ref={ref} className={`card-answer-group text-question-answer${imageQuestion ? ' image-card-answer' : ''}`}>
-      {visibleParts.length > 1 ? <ul className="answer-column-list">{sections}</ul> : sections}
+      {showColumnList ? <ul className="answer-column-list">{sections}</ul> : sections}
     </div>
   )
 }

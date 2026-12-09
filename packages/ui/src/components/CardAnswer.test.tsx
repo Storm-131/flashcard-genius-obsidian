@@ -14,11 +14,12 @@ const card: Card = {
 }
 
 describe('answer column rendering', () => {
-  it('uses the text renderer for image answers with the first answer above the divider', () => {
+  it('renders image card answer columns as separate blocks without a list', () => {
     const { container } = render(<CardAnswer card={card} content={card.answer} imageQuestion fontScale={1.5} sourcePath="" />)
     const group = container.querySelector('.text-question-answer')!
     const parts = group.querySelectorAll<HTMLElement>('.card-answer-part')
     expect(Array.from(parts).map(part => part.dataset.columnIndex)).toEqual(['0', '1', '2'])
+    expect(group.querySelector('.answer-column-list')).toBeNull()
     expect(group.querySelector('.answer-column-divider')).toBeNull()
     expect(group.querySelector('strong')).toHaveTextContent('Blauer Drache')
     expect(group.querySelector('em')).toHaveTextContent('Glaucus atlanticus')
@@ -31,9 +32,10 @@ describe('answer column rendering', () => {
     }
   })
 
-  it('renders text answer columns without dividers', () => {
-    const { container } = render(<CardAnswer card={card} content={card.answer} imageQuestion={false} fontScale={1} sourcePath="" />)
-    expect(container.querySelectorAll('.card-answer-part')).toHaveLength(3)
+  it('renders text answer columns as a list without dividers', () => {
+    const textCard = { ...card, question: 'What is a blue dragon?' }
+    const { container } = render(<CardAnswer card={textCard} content={textCard.answer} imageQuestion={false} fontScale={1} sourcePath="" />)
+    expect(container.querySelectorAll('ul.answer-column-list > li > .card-answer-part')).toHaveLength(3)
     expect(container.querySelectorAll('.answer-column-divider')).toHaveLength(0)
     expect(container).toHaveTextContent('Meeresschnecke')
   })

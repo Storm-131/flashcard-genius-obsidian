@@ -54,7 +54,12 @@ export default function ImageCardLayout({ image, reserveControls, enableTrivia =
   }, [hasTrivia, showTrivia])
 
   return (
-    <div className={`card-content-viewport image-card-layout${reserveControls ? ' has-card-controls' : ''}`}>
+    <div className={`card-content-viewport image-card-layout${reserveControls ? ' has-card-controls' : ''}`}
+      onContextMenu={hasTrivia ? event => {
+        event.preventDefault()
+        event.stopPropagation()
+        toggleTrivia()
+      } : undefined}>
       <div className="image-card-text">
         <CardAnswer {...answer} imageQuestion />
       </div>

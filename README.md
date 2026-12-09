@@ -38,7 +38,7 @@ An H1 heading supplies the deck title when present. Otherwise, Flashcard Genius 
 | What is a trophic level? | An organism’s position in a food chain. | Primary producers occupy the first level. |
 ```
 
-Answer cells follow the original column order and empty cells are skipped. When multiple answer cells are filled, each appears as one bullet point. Rows without a question or a regular answer are skipped individually. Cells support Markdown formatting and LaTeX through Obsidian’s renderer. Use `<br>` for line breaks and escape literal pipes as `\|`. The older heading-based format is also supported under **All compatible tables**.
+Answer cells follow the original column order and empty cells are skipped. Multiple filled answer cells appear as bullet points on text cards and as separate blocks on image cards. Rows without a question or a regular answer are skipped individually. Cells support Markdown formatting and LaTeX through Obsidian’s renderer. Use `<br>` for line breaks and escape literal pipes as `\|`. The older heading-based format is also supported under **All compatible tables**.
 
 ### ⭐ Difficulty and table recognition
 
