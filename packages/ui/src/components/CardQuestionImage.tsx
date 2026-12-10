@@ -4,6 +4,7 @@ import MarkdownContent from './MarkdownContent'
 
 type Props = Pick<ComponentProps<typeof MarkdownContent>, 'content' | 'sourcePath' | 'markdownContext' | 'className'> & {
   tabIndex?: number
+  onImageClick?: () => void
 }
 
 export function fittedImageInsets(image: HTMLImageElement) {
@@ -15,7 +16,7 @@ export function fittedImageInsets(image: HTMLImageElement) {
   return { x: (width - naturalWidth * scale) / 2, y: (height - naturalHeight * scale) / 2 }
 }
 
-export default function CardQuestionImage({ tabIndex = 0, className = '', ...markdown }: Props) {
+export default function CardQuestionImage({ tabIndex = 0, className = '', onImageClick, ...markdown }: Props) {
   const [overlay, setOverlay] = useState<{ src: string; alt: string; focusTarget: HTMLElement } | null>(null)
 
   const enlarge = (image: HTMLImageElement, focusTarget: HTMLElement) => {
@@ -32,6 +33,12 @@ export default function CardQuestionImage({ tabIndex = 0, className = '', ...mar
         onClick: event => {
           const image = event.target as HTMLImageElement
           if (image.tagName !== 'IMG') return
+          onImageClick?.()
+        },
+        onContextMenu: event => {
+          const image = event.currentTarget.querySelector('img')
+          if (!image) return
+          event.preventDefault()
           event.stopPropagation()
           enlarge(image, event.currentTarget)
         },

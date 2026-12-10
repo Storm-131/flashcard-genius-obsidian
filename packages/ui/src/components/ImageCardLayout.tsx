@@ -9,9 +9,10 @@ type Props = Omit<ComponentProps<typeof CardAnswer>, 'imageQuestion'> & {
   reserveControls?: boolean
   enableTrivia?: boolean
   imageTabIndex?: number
+  studyMode?: boolean
 }
 
-export default function ImageCardLayout({ image, reserveControls, enableTrivia = true, imageTabIndex, ...answer }: Props) {
+export default function ImageCardLayout({ image, reserveControls, enableTrivia = true, imageTabIndex, studyMode = false, ...answer }: Props) {
   const trivia = enableTrivia ? answer.card.triviaParts : undefined
   const hasTrivia = Boolean(trivia?.length)
   const [triviaState, setTriviaState] = useState<'idle' | 'open' | 'closed'>('idle')
@@ -54,12 +55,7 @@ export default function ImageCardLayout({ image, reserveControls, enableTrivia =
   }, [hasTrivia, showTrivia])
 
   return (
-    <div className={`card-content-viewport image-card-layout${reserveControls ? ' has-card-controls' : ''}`}
-      onContextMenu={hasTrivia ? event => {
-        event.preventDefault()
-        event.stopPropagation()
-        toggleTrivia()
-      } : undefined}>
+    <div className={`card-content-viewport image-card-layout${reserveControls ? ' has-card-controls' : ''}`}>
       <div className="image-card-text">
         <CardAnswer {...answer} imageQuestion />
       </div>
@@ -67,12 +63,13 @@ export default function ImageCardLayout({ image, reserveControls, enableTrivia =
       <div
         ref={pictureRef}
         className={`image-card-picture${showTrivia ? ' is-showing-trivia' : ''}`}
-        onPointerDown={hasTrivia ? event => event.stopPropagation() : undefined}
         onClick={event => {
           const target = event.target as Element
           if (!event.currentTarget.contains(target)) return
-          if (hasTrivia || target.matches?.('img')) event.stopPropagation()
-          if (showTrivia && !target.closest?.('a, button')) toggleTrivia()
+          if (!studyMode && hasTrivia && !target.closest?.('a, button')) {
+            event.stopPropagation()
+            toggleTrivia()
+          }
         }}
       >
         <CardQuestionImage content={image} markdownContext={answer.markdownContext} sourcePath={answer.sourcePath}
@@ -92,7 +89,7 @@ export default function ImageCardLayout({ image, reserveControls, enableTrivia =
         )}
         {hasTrivia && !showTrivia && (
           <button ref={infoRef} type="button" className="image-card-trivia-toggle"
-            title="Show trivia" aria-label="Show trivia" onClick={toggleTrivia}>
+            title="Show trivia" aria-label="Show trivia" onClick={event => { event.stopPropagation(); toggleTrivia() }}>
             <span aria-hidden="true">i</span>
           </button>
         )}

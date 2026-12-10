@@ -276,7 +276,7 @@ export function StudyCard({
             </>
           )}
           {isImageCard ? (
-            <ImageCardLayout card={card} content={forwardAnswer} image={forwardQuestion} enableTrivia={isFlipped} imageTabIndex={isFlipped ? 0 : -1}
+            <ImageCardLayout card={card} content={forwardAnswer} image={forwardQuestion} studyMode enableTrivia={isFlipped} imageTabIndex={isFlipped ? 0 : -1}
               useSourceColumns={!studyImage} fontScale={fontScale} markdownContext={markdownContext} sourcePath={sourcePath} />
           ) : <div
             className={reverseImageAnswer ? "card-content-viewport study-reverse-image-answer" : "card-content-viewport"}

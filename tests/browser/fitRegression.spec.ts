@@ -1,12 +1,15 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#99D9BD"/></svg>')}`
+const tallPicture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="150" height="600"><rect width="150" height="600" fill="#D9B967"/></svg>')}`
 const imageParts = ['**Blauer Drache**', '*Glaucus atlanticus*', 'Zusätzliche Informationen über diese Meeresschnecke.']
 const fixtures = [
   { id: 'image', question: `![Image](${picture})`, answer: imageParts.join('\n\n'), answerParts: imageParts.map((content, columnIndex) => ({ content, columnIndex })) },
   { id: 'single', question: `![Single](${picture})`, answer: 'Ein kurzer Name', answerParts: [{ content: 'Ein kurzer Name', columnIndex: 0 }] },
   { id: 'text', question: 'Wahrscheinlichkeitsverteilung im Modell?', answer: 'Die Antwort bleibt lesbar und bei Bedarf scrollbar.' },
   { id: 'extreme', question: 'Dies ist eine extrem lange Frage mit verständlichen Wörtern. '.repeat(100), answer: 'Eine kurze Antwort.' },
+  { id: 'mixed', question: `![[${tallPicture}|150]]\n\n**Gold**\n\n$Au$`, answer: 'Ein chemisches Element.' },
+  { id: 'gold', question: `![[${tallPicture}|150]]`, answer: '**Gold**\n\n$Au$', answerParts: [{ content: '**Gold**', columnIndex: 0 }, { content: '$Au$', columnIndex: 1 }] },
 ].map(card => ({ ...card, deckId: 'preview', tags: [], difficulty: 0, hasDifficultyColumn: false }))
 
 const font = (element: Locator) => element.evaluate(node => parseFloat(getComputedStyle(node).fontSize))
@@ -114,4 +117,77 @@ test('fits a long question on the card below the former readable minimum', async
     const card = node.closest('.workspace-card')!.getBoundingClientRect()
     return node.getBoundingClientRect().top <= card.top + card.height / 2 + 1
   })).toBe(true)
+})
+
+test('fits a mixed prompt by giving the image the height left by text and inline math', async ({ page }) => {
+  const question = page.locator('[data-card-id="mixed"] [data-fit-question]').first()
+  const image = question.locator('img')
+  const assertFit = async () => {
+    await expect.poll(() => font(question)).toBeGreaterThanOrEqual(12)
+    await expect(image).toBeVisible()
+    await expect.poll(() => question.evaluate(node => {
+      const viewport = node.closest<HTMLElement>('.card-content-viewport')
+      if (viewport) return Math.abs(viewport.clientHeight - node.scrollHeight)
+      const card = node.closest<HTMLElement>('.workspace-card')!
+      const divider = card.querySelector<HTMLElement>('.question-answer-divider')!
+      const { paddingTop, paddingBottom } = getComputedStyle(card)
+      const available = (card.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / 2 -
+        parseFloat(getComputedStyle(divider).marginTop) - divider.offsetHeight / 2
+      return Math.abs(Math.floor(available) - node.scrollHeight)
+    })).toBeLessThanOrEqual(1)
+  }
+
+  for (const mode of ['library', 'study']) {
+    if (mode === 'study') await page.getByRole('button', { name: 'Study', exact: true }).click()
+    await expect(question.locator('.katex')).toBeVisible()
+    for (const count of [6, 2]) {
+      await setColumns(page, count)
+      await assertFit()
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await assertFit()
+
+  const previousImageHeight = await image.evaluate(node => node.clientHeight)
+  await question.locator('.inline-math').evaluate(node => {
+    const math = document.createElement('mjx-container')
+    math.style.cssText = 'display: inline-block; height: 2em; width: 2em'
+    math.textContent = 'Au'
+    node.replaceChildren(math)
+  })
+  await expect.poll(() => image.evaluate(node => node.clientHeight)).toBeLessThan(previousImageHeight)
+  await assertFit()
+})
+
+test('fits native inline math in an image card answer against the available card height', async ({ page }) => {
+  for (const mode of ['library', 'study']) {
+    if (mode === 'study') await page.getByRole('button', { name: 'Study', exact: true }).click()
+    const card = page.locator('[data-card-id="gold"]')
+    if (mode === 'study') await card.press('Space')
+    const answer = card.locator('.image-card-answer')
+    const preferred = await font(answer)
+    await answer.locator('.inline-math').evaluate(node => {
+      // CommonHTML glyphs can extend below their inline layout box.
+      const math = document.createElement('mjx-container')
+      math.style.cssText = 'display: inline-block; height: 0.7em; line-height: 0'
+      const glyph = math.appendChild(document.createElement('mjx-c'))
+      glyph.style.cssText = 'position: relative; top: 0.8em'
+      glyph.textContent = 'Au'
+      node.replaceChildren(math)
+    })
+    const assertFit = async () => {
+      await expect(answer.locator('mjx-container')).toBeVisible()
+      await expect.poll(() => font(answer)).toBeCloseTo(preferred, 2)
+      await expect.poll(() => answer.evaluate(node => {
+        const text = node.parentElement!
+        const picture = text.parentElement!.querySelector<HTMLElement>('.image-card-picture')!
+        return node.scrollHeight <= text.clientHeight && picture.clientHeight > 0
+      })).toBe(true)
+    }
+    await assertFit()
+    if (mode === 'study') {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await assertFit()
+    }
+  }
 })

@@ -1392,7 +1392,7 @@ body.flashcard-genius-resizing-sidebar {
   width: auto !important;
   height: auto !important;
   max-width: 100% !important;
-  max-height: 9em !important;
+  max-height: var(--question-image-max-height, 9em) !important;
   object-fit: contain;
 }
 

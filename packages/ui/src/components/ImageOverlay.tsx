@@ -27,6 +27,11 @@ export default function ImageOverlay({ src, alt, onClose }: Props) {
       aria-modal="true"
       aria-label={`Enlarged view: ${alt}`}
       tabIndex={-1}
+      onContextMenu={event => {
+        event.preventDefault()
+        event.stopPropagation()
+        onClose()
+      }}
       onClick={event => {
         event.stopPropagation()
         onClose()
